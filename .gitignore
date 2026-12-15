@@ -1,0 +1,39 @@
+# C# / .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.cache
+*.nupkg
+
+# Node.js / TypeScript
+node_modules/
+dist/
+dist-test/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.npm/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+*.bak
+*.swp
+.idea/
+
+# Local secrets & environment overrides
+.env
+.env.local
+.env.*.local
+*.local.json
+*.secret
+*.key
+*.pem

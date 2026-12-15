@@ -2,6 +2,30 @@
 
 A native **PmxEditor 0.2.5.4** bridge plugin (`PmxAgentBridge.dll`) paired with a fast Node.js / TypeScript **Folded MCP Server**, **CLI (`pe`)**, **Portable Agent Skill**, and **Zero-Dependency Offline PMX 2.0/2.1 Query Engine**.
 
+## Showcase
+
+<p align="center">
+  <img src="docs/media/demo_preview.gif" alt="PmxAgent live Direct3D9 demo: 360° camera orbit, rig/physics overlays, TransformView live facial morphs, 4-way turnaround, and live PmxForm MCP status bar" width="760" />
+  <br />
+  <sub><em>Live Direct3D9 demo driven by PmxAgent: 360° <code>camera.orbit</code> → bones/bodies/wireframe overlays → <code>camera.fit</code> face zoom + <code>TransformView</code> live blink/smile morphs → 4-way <code>multiview</code> turnaround, with real-time <code>PmxForm</code> status bar telemetry.</em></sub>
+</p>
+
+| Live `PmxForm` Status Bar | Bridge Diagnostics & Live Log (`[详情]`) |
+| :---: | :---: |
+| ![Live PmxForm Status Bar](docs/media/demo_pe_mainform_statusbar.png) | ![PmxAgentBridge StatusForm Dialog](docs/media/demo_pe_statusform.png) |
+| Native 24px `StatusStrip` embedded at the bottom of `PmxForm` showing connection state, port, last op + timing, and call count. | One-click `[详情]` dialog with Start/Stop controls, token copy, status bar toggle, and real-time RPC log. |
+
+| 4-Way Multi-View Turnaround (`view.capture_multiview`) | Rig & Physics Overlay Inspection (`bones` + `bodies`) |
+| :---: | :---: |
+| ![4-Way Multi-View Turnaround](docs/media/demo_multiview_clean.png) | ![Rig and Physics Overlay](docs/media/demo_overlays_bones_bodies.png) |
+| Single-image labeled `FRONT / BACK / LEFT / RIGHT` studio contact sheet delivered directly as a native MCP `image` block. | Isometric viewport with live Direct3D9 readback of bones and rigid-body physics capsules. |
+
+<p align="center">
+  <img src="docs/media/demo_face_closeup_morph.png" alt="Auto-fit face close-up and TransformView live smile morph and bone pose" width="760" />
+  <br />
+  <sub><em>Left: automatic <code>camera.fit</code> targeting the face material. Right: live <code>TransformView</code> facial morph (<code>笑い=1.0</code>) and bone pose manipulation with 3D gizmo.</em></sub>
+</p>
+
 ## Highlights
 
 - **Live PmxForm Status Bar & Diagnostics Dialog**: Embeds a lightweight native 24px `StatusStrip` at the bottom of PmxEditor's main window (`PmxForm`) showing live bridge state (`● MCP待连接` / `● MCP已连接` / `⚡ 执行中` / `● 已停止`), port/PID, width-aware last operation + timing + error code, cumulative call count & recency, and a one-click **`[详情]`** button that opens the full `StatusForm` (Start/Stop, token copy, status bar toggle, and live operation log).
@@ -33,6 +57,8 @@ PmxAgent/
 │   │   ├── pmx/                    # Zero-dependency binary PMX 2.0/2.1 parser & offline query engine
 │   │   └── cli.ts                  # `pe` CLI entry point
 │   └── test/                       # Unit & E2E tests (catalog, folding, PMX parser, multi-session, MCP E2E)
+├── docs/
+│   └── media/                      # Showcase GIF & UI/viewport screenshots
 ├── scripts/
 │   ├── build.ps1                   # Build C# bridge + TypeScript mcp-cli (supports -PmxEditorDir)
 │   ├── deploy.ps1                  # Deploy PmxAgentBridge.dll -> <PmxEditorDir>\_plugin\User\
@@ -55,7 +81,7 @@ PmxAgent/
 
 ### Option A: Clone Anywhere & Build with `-PmxEditorDir`
 ```powershell
-git clone <repo-url> PmxAgent
+git clone https://github.com/AiMiDi/pmxeditor-mcp.git PmxAgent
 cd PmxAgent
 
 # Build both C# bridge and TypeScript MCP/CLI by pointing to your PmxEditor installation

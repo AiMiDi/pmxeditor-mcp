@@ -73,7 +73,26 @@ PmxAgent/
 
 ---
 
-## Clone, Build & Deploy
+## Quick Install from GitHub Releases (No .NET SDK Needed)
+
+Prebuilt binaries are published on [**GitHub Releases**](https://github.com/AiMiDi/pmxeditor-mcp/releases/latest) — you only need **PmxEditor 0.2.5.4** (`PmxEditor.exe` or `PmxEditor_x64.exe`) and **Node.js 20+** (no .NET SDK required):
+
+1. **Install the PmxEditor plugin (`PmxAgentBridge.dll`)**:
+   - Download **`PmxAgentBridge.dll`** from the [latest release](https://github.com/AiMiDi/pmxeditor-mcp/releases/latest) and copy it into `<PmxEditorDir>\_plugin\User\PmxAgentBridge.dll`.
+   - *(If Windows blocks downloaded DLLs, right-click `PmxAgentBridge.dll` → **Properties** → **Unblock**, or run `Unblock-File "<PmxEditorDir>\_plugin\User\PmxAgentBridge.dll"`.)*
+   - Launch `PmxEditor.exe` or `PmxEditor_x64.exe` — the bridge auto-starts on `127.0.0.1:19840..19859` and attaches the live status bar to the bottom of `PmxForm`.
+2. **Install the prebuilt MCP Server & CLI (`pmxeditor-mcp-v1.0.0-win.zip`)**:
+   - Download **`pmxeditor-mcp-v1.0.0-win.zip`** from the [latest release](https://github.com/AiMiDi/pmxeditor-mcp/releases/latest) (also includes `_plugin/User/PmxAgentBridge.dll`, prebuilt `mcp-cli/dist/`, `scripts/pe.cmd`, and `skills/pmxeditor/SKILL.md`).
+   - Extract it anywhere (for example `C:\Tools\PmxAgent`) and install the lightweight Node.js runtime dependencies:
+     ```powershell
+     cd C:\Tools\PmxAgent\mcp-cli
+     npm install --omit=dev
+     ```
+   - Wire your MCP client (`Codex`, `Claude Desktop`, `Cursor`, `Antigravity`) in [MCP Client & Agent Skill Configuration](#mcp-client--agent-skill-configuration) below, or test directly with `..\scripts\pe.cmd status --snapshot`.
+
+---
+
+## Build & Deploy from Source
 
 ### Prerequisites
 - Windows with **.NET SDK** (supporting `net48` AnyCPU builds) and **Node.js 20+** (verified on Node 24)

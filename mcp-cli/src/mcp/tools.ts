@@ -3,6 +3,13 @@ import { FoldOptions, foldResponse } from "../bridge/folding.js";
 import { OperationCatalog, defaultCatalog } from "../catalog/registry.js";
 import { runOfflineQuery } from "../pmx/queryEngine.js";
 
+export interface McpToolAnnotations {
+  readOnlyHint: boolean;
+  destructiveHint: boolean;
+  idempotentHint: boolean;
+  openWorldHint: boolean;
+}
+
 export interface McpToolDefinition {
   name: string;
   description: string;
@@ -11,6 +18,7 @@ export interface McpToolDefinition {
     properties: Record<string, unknown>;
     required?: string[];
   };
+  annotations: McpToolAnnotations;
 }
 
 export type McpContentBlock =
@@ -24,7 +32,7 @@ export interface McpToolResult {
 
 /**
  * Exactly 8 compact folded MCP tools covering 100% of PmxEditor capabilities
- * while keeping total tools/list JSON schema under ~4 KB.
+ * while keeping total tools/list JSON schema compact (< 5 KB).
  */
 export const MCP_TOOLS: McpToolDefinition[] = [
   {
@@ -38,6 +46,12 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         includeSnapshot: { type: "boolean" },
       },
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
   },
   {
     name: "pe_catalog",
@@ -50,6 +64,12 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         tag: { type: "string", enum: ["read", "write", "undoable", "visual", "plugin"] },
       },
     },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
   },
   {
     name: "pe_help",
@@ -60,6 +80,12 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         operation: { type: "string" },
         operations: { type: "array", items: { type: "string" } },
       },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
     },
   },
   {
@@ -98,6 +124,12 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       },
       required: ["kind"],
     },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
   },
   {
     name: "pe_view",
@@ -120,6 +152,12 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         session: { type: "string" },
       },
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
   },
   {
     name: "pe_call",
@@ -133,6 +171,12 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         session: { type: "string" },
       },
       required: ["operation"],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
     },
   },
   {
@@ -160,6 +204,12 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       },
       required: ["steps"],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
   },
   {
     name: "pe_plugin",
@@ -178,6 +228,12 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         session: { type: "string" },
       },
       required: ["action"],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: true,
     },
   },
 ];

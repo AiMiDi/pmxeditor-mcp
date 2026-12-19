@@ -284,7 +284,7 @@ test("bridge discovery reads instance.json and rejects stale PIDs with exitCode 
   }
 });
 
-test("MCP E2E: 8 compact tools (< 4.5 KB), live mock bridge, native image blocks, offline query, and batch", async () => {
+test("MCP E2E: 8 compact tools (< 5 KB) with explicit annotations, live mock bridge, native image blocks, offline query, and batch", async () => {
   const mock = await startMockBridge();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pmx-mcp-e2e-"));
   const pmxPath = path.join(tmpDir, "sample.pmx");
@@ -298,7 +298,7 @@ test("MCP E2E: 8 compact tools (< 4.5 KB), live mock bridge, native image blocks
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
 
   try {
-    // 1. Verify tools/list has EXACTLY 8 tools and tiny JSON schema footprint
+    // 1. Verify tools/list has EXACTLY 8 tools, explicit boolean annotations, and compact JSON schema footprint
     const listRes = await client.listTools();
     assert.equal(listRes.tools.length, 8);
     const names = listRes.tools.map((t) => t.name);
@@ -312,8 +312,32 @@ test("MCP E2E: 8 compact tools (< 4.5 KB), live mock bridge, native image blocks
       "pe_batch",
       "pe_plugin",
     ]);
+
+    const expectedAnnotations: Record<
+      string,
+      { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean }
+    > = {
+      pe_status: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      pe_catalog: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      pe_help: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      pe_query: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      pe_view: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      pe_call: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      pe_batch: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      pe_plugin: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    };
+
+    for (const tool of listRes.tools) {
+      assert.ok(tool.annotations, `Expected explicit annotations on tool '${tool.name}'`);
+      assert.equal(typeof tool.annotations.readOnlyHint, "boolean", `${tool.name}.annotations.readOnlyHint must be boolean`);
+      assert.equal(typeof tool.annotations.destructiveHint, "boolean", `${tool.name}.annotations.destructiveHint must be boolean`);
+      assert.equal(typeof tool.annotations.idempotentHint, "boolean", `${tool.name}.annotations.idempotentHint must be boolean`);
+      assert.equal(typeof tool.annotations.openWorldHint, "boolean", `${tool.name}.annotations.openWorldHint must be boolean`);
+      assert.deepEqual(tool.annotations, expectedAnnotations[tool.name], `Annotations mismatch on '${tool.name}'`);
+    }
+
     const schemaBytes = Buffer.byteLength(JSON.stringify(listRes.tools), "utf8");
-    assert.ok(schemaBytes < 4500, `Expected tools/list schema < 4500 bytes, got ${schemaBytes} bytes`);
+    assert.ok(schemaBytes < 5000, `Expected tools/list schema < 5000 bytes, got ${schemaBytes} bytes`);
 
     // 2. pe_status
     const statusRes = await client.callTool({ name: "pe_status", arguments: { includeSnapshot: true } });

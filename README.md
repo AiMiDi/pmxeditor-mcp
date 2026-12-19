@@ -2,6 +2,8 @@
 
 **English** | [简体中文](README_zh.md)
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/aimidi/pmxeditor-mcp)](https://m8ven.ai/mcp/aimidi/pmxeditor-mcp?s=readme)
+
 An open-source **MCP (Model Context Protocol)** & **CLI** bridge plugin for **PmxEditor**, combining a native C# `.NET 4.8` AnyCPU plugin (`PmxAgentBridge.dll`) with a Node.js / TypeScript server and offline PMX query engine (`mcp-cli`).
 
 <p align="center">

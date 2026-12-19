@@ -2,6 +2,8 @@
 
 [English](README.md) | **简体中文**
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/aimidi/pmxeditor-mcp)](https://m8ven.ai/mcp/aimidi/pmxeditor-mcp?s=readme)
+
 面向 **PmxEditor** 的开源 **MCP（Model Context Protocol）** 与 **CLI** 智能体桥接插件，由 C# `.NET 4.8` AnyCPU 原生插件（`PmxAgentBridge.dll`）和 Node.js / TypeScript 服务端与离线 PMX 查询引擎（`mcp-cli`）组成。
 
 <p align="center">

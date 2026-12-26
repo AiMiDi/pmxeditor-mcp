@@ -158,6 +158,70 @@ async function startMockBridge(): Promise<MockBridgeHandle> {
           );
           return;
         }
+        if (rpc.op === "plugin.gui_list") {
+          res.end(
+            JSON.stringify({
+              id: rpc.id,
+              ok: true,
+              data: {
+                installedGuiCount: 2,
+                openWindowCount: 1,
+                enabledAdapters: [
+                  { adapterId: "surface_editor", pluginId: "pe:25", isOpen: true, dedicatedOp: "plugin.surface_control" },
+                  { adapterId: "uv_editor", pluginId: "pe:20", isOpen: false },
+                ],
+                items: [
+                  { id: "pe:25", adapterId: "surface_editor", isOpen: true },
+                  { id: "pe:20", adapterId: "uv_editor", isOpen: false },
+                ],
+              },
+              meta: { op: rpc.op, durationMs: 1.8 },
+            })
+          );
+          return;
+        }
+        if (rpc.op === "plugin.surface_control") {
+          res.end(
+            JSON.stringify({
+              id: rpc.id,
+              ok: true,
+              data: {
+                adapterId: "surface_editor",
+                alreadyOpen: false,
+                executedSteps: ["mode=pmx (radioPMXModel)", "click btnSelVertices", "splitH=6 (nudSplitH)", "splitC=8 (nudSplitC)"],
+                state: {
+                  mode: rpc.params?.mode ?? "pmx",
+                  splitH: rpc.params?.splitH ?? 6,
+                  splitC: rpc.params?.splitC ?? 8,
+                  selectedVertexCount: 128,
+                },
+                verified: true,
+                mismatches: [],
+              },
+              meta: { op: rpc.op, durationMs: 6.4 },
+            })
+          );
+          return;
+        }
+        if (rpc.op === "plugin.ui_interact" && rpc.params?.captureAfter) {
+          res.end(
+            JSON.stringify({
+              id: rpc.id,
+              ok: true,
+              data: {
+                ok: true,
+                completedCount: 1,
+                totalCount: 1,
+                mimeType: "image/png",
+                width: 1,
+                height: 1,
+                base64: TINY_PNG_BASE64,
+              },
+              meta: { op: rpc.op, durationMs: 5.0 },
+            })
+          );
+          return;
+        }
         if (rpc.op === "model.undo") {
           res.statusCode = 400;
           res.end(
@@ -339,12 +403,17 @@ test("MCP E2E: 8 compact tools (< 5 KB) with explicit annotations, live mock bri
     const schemaBytes = Buffer.byteLength(JSON.stringify(listRes.tools), "utf8");
     assert.ok(schemaBytes < 5000, `Expected tools/list schema < 5000 bytes, got ${schemaBytes} bytes`);
 
-    // 2. pe_status
+    // 2. pe_status (including bridge/client version consistency check)
     const statusRes = await client.callTool({ name: "pe_status", arguments: { includeSnapshot: true } });
     const statusJson = JSON.parse((statusRes.content as Array<{ type: string; text: string }>)[0].text);
     assert.equal(statusJson.ok, true);
     assert.equal(statusJson.bridge.peVersion, "0.2.5.4");
     assert.equal(statusJson.snapshot.source, "live");
+    assert.equal(statusJson.versionCheck.clientVersion, "1.1.0");
+    assert.equal(statusJson.versionCheck.bridgeVersion, "1.0.0");
+    assert.equal(statusJson.versionCheck.status, "bridge_outdated");
+    assert.equal(statusJson.versionCheck.compatible, false);
+    assert.ok(typeof statusJson.versionCheck.warning === "string" && statusJson.versionCheck.warning.length > 0);
 
     // 3. pe_catalog & pe_help
     const catRes = await client.callTool({ name: "pe_catalog", arguments: {} });
@@ -392,27 +461,99 @@ test("MCP E2E: 8 compact tools (< 5 KB) with explicit annotations, live mock bri
     const badCall = await client.callTool({ name: "pe_call", arguments: { operation: "bone.create", params: {} } });
     assert.equal(badCall.isError, true);
 
-    // 7. pe_batch with $alias.field ref + captureAfter image block
+    // 7. pe_batch with $alias.field / ${alias.field} refs, when/continueOnError/syncNow orchestration, + captureAfter image block
     const batchRes = await client.callTool({
       name: "pe_batch",
       arguments: {
         atomicUndo: true,
         steps: [
-          { operation: "bone.create", params: { name: "AccRoot", position: [0, 10, 0] }, as: "root" },
-          { operation: "body.create", params: { name: "AccBody", bone: "$root.index" } },
+          { operation: "bone.create", params: { name: "AccRoot", position: [0, 10, 0] }, as: "root", syncNow: true },
+          { operation: "body.create", params: { name: "AccBody_${root.index}", bone: "$root.index" }, as: "body" },
+          {
+            operation: "plugin.surface_control",
+            params: { mode: "pmx", readSelection: true, splitH: 6, splitC: 8 },
+            as: "surf",
+            when: { ref: "$root.index", truthy: true },
+          },
+          { operation: "meta.wait", params: { ms: 50 }, continueOnError: true },
         ],
         captureAfter: { preset: "iso_fr" },
       },
     });
+    assert.notEqual(batchRes.isError, true);
     const batchContent = batchRes.content as Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
     assert.equal(batchContent.length, 2);
     assert.equal(batchContent[1].type, "image");
     assert.equal(batchContent[1].data, TINY_PNG_BASE64);
+    const lastBatchCall = mock.calls.filter((c) => c.path === "/batch").pop();
+    const sentSteps = (lastBatchCall?.body as { steps: Array<Record<string, unknown>> }).steps;
+    assert.equal(sentSteps.length, 4);
+    assert.equal(sentSteps[0].syncNow, true);
+    assert.deepEqual(sentSteps[2].when, { ref: "$root.index", truthy: true });
+    assert.equal(sentSteps[3].continueOnError, true);
 
-    // 8. pe_plugin
+    // 8. pe_plugin (list, gui_list, surface_control, controls, set_value, preset_save/load, ui_interact image)
     const plugRes = await client.callTool({ name: "pe_plugin", arguments: { action: "list" } });
     const plugJson = JSON.parse((plugRes.content as Array<{ type: string; text: string }>)[0].text);
     assert.equal(plugJson.data.total, 1);
+
+    const guiRes = await client.callTool({ name: "pe_plugin", arguments: { action: "gui_list" } });
+    const guiJson = JSON.parse((guiRes.content as Array<{ type: string; text: string }>)[0].text);
+    assert.equal(guiJson.data.installedGuiCount, 2);
+    assert.equal(guiJson.data.enabledAdapters[0].adapterId, "surface_editor");
+
+    const surfRes = await client.callTool({
+      name: "pe_plugin",
+      arguments: {
+        action: "surface_control",
+        params: { mode: "pmx", readSelection: true, splitH: 6, splitC: 8 },
+      },
+    });
+    assert.notEqual(surfRes.isError, true);
+    const surfJson = JSON.parse((surfRes.content as Array<{ type: string; text: string }>)[0].text);
+    assert.equal(surfJson.data.verified, true);
+    assert.equal(surfJson.data.state.mode, "pmx");
+    assert.equal(surfJson.data.state.splitH, 6);
+    assert.equal(surfJson.data.state.splitC, 8);
+    assert.equal(surfJson.data.state.selectedVertexCount, 128);
+
+    const setRes = await client.callTool({
+      name: "pe_plugin",
+      arguments: { action: "set_value", window: "surface_editor", control: "nudSplitH", value: 10 },
+    });
+    assert.notEqual(setRes.isError, true);
+    const setJson = JSON.parse((setRes.content as Array<{ type: string; text: string }>)[0].text);
+    assert.equal(setJson.data.echoedOp, "plugin.set_value");
+    assert.equal(setJson.data.params.control, "nudSplitH");
+    assert.equal(setJson.data.params.value, 10);
+
+    const presetSaveRes = await client.callTool({
+      name: "pe_plugin",
+      arguments: { action: "preset_save", window: "surface_editor", name: "skirt_v1", part: "skirt" },
+    });
+    assert.notEqual(presetSaveRes.isError, true);
+    assert.equal(JSON.parse((presetSaveRes.content as Array<{ type: string; text: string }>)[0].text).data.echoedOp, "plugin.preset_save");
+
+    const presetLoadRes = await client.callTool({
+      name: "pe_plugin",
+      arguments: { action: "preset_load", window: "surface_editor", part: "skirt" },
+    });
+    assert.notEqual(presetLoadRes.isError, true);
+    assert.equal(JSON.parse((presetLoadRes.content as Array<{ type: string; text: string }>)[0].text).data.echoedOp, "plugin.preset_load");
+
+    const interactRes = await client.callTool({
+      name: "pe_plugin",
+      arguments: {
+        action: "ui_interact",
+        window: "surface_editor",
+        steps: [{ action: "set", control: "nudSplitH", value: 8 }],
+        params: { captureAfter: true },
+      },
+    });
+    const interactBlocks = interactRes.content as Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+    assert.equal(interactBlocks.length, 2);
+    assert.equal(interactBlocks[1].type, "image");
+    assert.equal(interactBlocks[1].data, TINY_PNG_BASE64);
   } finally {
     await client.close();
     await server.close();
@@ -465,10 +606,24 @@ test("CLI invocations and exit codes (0, 1, 2, 3)", async () => {
     assert.ok(fs.existsSync(outPng));
     assert.equal(fs.readFileSync(outPng).toString("base64"), TINY_PNG_BASE64);
 
-    // pe plugin list
+    // pe plugin list + surface_control + set_value
     const plug = await run(["plugin", "list", "--url", mock.url, "--token", mock.token]);
     assert.equal(plug.code, 0);
     assert.equal(JSON.parse(plug.stdout).data.total, 1);
+
+    const cliSurf = await run([
+      "plugin", "surface_control", "--mode", "pmx", "--read-selection", "true", "--split-h", "6", "--split-c", "8",
+      "--url", mock.url, "--token", mock.token,
+    ]);
+    assert.equal(cliSurf.code, 0, cliSurf.stderr);
+    assert.equal(JSON.parse(cliSurf.stdout).data.verified, true);
+
+    const cliSet = await run([
+      "plugin", "set_value", "surface_editor", "nudSplitH", "12",
+      "--url", mock.url, "--token", mock.token,
+    ]);
+    assert.equal(cliSet.code, 0, cliSet.stderr);
+    assert.equal(JSON.parse(cliSet.stdout).data.params.value, 12);
 
     // pe batch --json [...]
     const batch = await run([

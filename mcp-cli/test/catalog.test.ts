@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { defaultCatalog } from "../src/catalog/registry.js";
 
 const EXPECTED_DOMAINS: Record<string, string[]> = {
-  meta: ["ping", "status", "capabilities", "windows"],
+  meta: ["ping", "status", "capabilities", "windows", "wait"],
   file: ["new", "open", "save", "append", "import", "export", "save_material_names", "backup_snapshot", "get_path", "is_dirty"],
   model: ["get_info", "set_info", "get_header", "set_header", "normalize", "validate", "mirror", "add_primitive", "undo", "redo", "undo_state"],
   ui: ["get_state", "set_tab", "show_window", "hide_window", "set_window_bounds", "focus_window", "close_dialog", "run_menu_action"],
@@ -11,7 +11,12 @@ const EXPECTED_DOMAINS: Record<string, string[]> = {
   camera: ["get", "set", "preset", "fit", "orbit", "pan", "zoom", "reset"],
   selection: ["get", "set", "clear", "invert", "by_material", "by_bone", "by_morph", "by_aabb", "by_name", "mask_vertices"],
   transform: ["move", "rotate", "scale", "mirror_selection", "move_along_normal", "align", "pose_set_bone", "pose_set_morph", "pose_load_vpd", "pose_load_vmd", "pose_reset", "pose_bake_mesh"],
-  plugin: ["list", "search", "info", "run", "import_ext", "export_ext", "check"],
+  plugin: [
+    "list", "search", "info", "run", "import_ext", "export_ext", "check",
+    "gui_list", "ui_windows", "ui_open", "ui_close",
+    "controls", "get_value", "set_value", "click", "ui_interact",
+    "preset_save", "preset_load", "presets", "surface_control",
+  ],
   query: ["snapshot", "bone_tree", "materials", "morphs", "display_frames", "physics", "search", "bounds", "weights", "morph_impact", "physics_graph", "assets", "diagnostics"],
   vertex: ["list", "get", "create", "update", "delete", "get_weights", "set_weights", "normalize_weights", "normalize_sdef", "repair_normals", "merge_near", "split_shared"],
   face: ["list", "get", "create", "delete", "reverse", "reassign_material", "delete_degenerate", "delete_duplicate"],
@@ -55,7 +60,7 @@ test("catalog progressive disclosure: domain filter, keyword search, tag filter,
   assert.ok(weightHits.some((o) => o.operation === "query.weights"));
 
   const pluginOps = defaultCatalog.listOperations({ tag: "plugin" });
-  assert.equal(pluginOps.length, 7);
+  assert.equal(pluginOps.length, 20);
 
   const help = defaultCatalog.getHelp(["bone.create", "view.capture", "does.not_exist"]);
   assert.equal(help.operations.length, 2);
@@ -102,4 +107,21 @@ test("catalog parameter validation catches missing required params, wrong types,
   // Unknown op
   const unknown = defaultCatalog.validateParams("nope.nope", {});
   assert.equal(unknown.valid, false);
+
+  // Plugin UI & surface_control validation
+  const okSurf = defaultCatalog.validateParams("plugin.surface_control", {
+    mode: "pmx",
+    readSelection: true,
+    splitH: 6,
+    splitC: 8,
+  });
+  assert.equal(okSurf.valid, true);
+
+  const badSurfMode = defaultCatalog.validateParams("plugin.surface_control", { mode: "fbx" });
+  assert.equal(badSurfMode.valid, false);
+  assert.ok(badSurfMode.errors.some((e) => e.param === "mode"));
+
+  const missingClickCtrl = defaultCatalog.validateParams("plugin.click", { window: "surface_editor" });
+  assert.equal(missingClickCtrl.valid, false);
+  assert.ok(missingClickCtrl.errors.some((e) => e.param === "control"));
 });

@@ -9,7 +9,7 @@ namespace PmxAgentBridge
 {
     public class PluginEntry : PEPluginClass
     {
-        public const string BridgeVersion = "1.0.0";
+        public const string BridgeVersion = "1.1.0";
 
         private IPEPluginHost _host;
         private string _modulePath;

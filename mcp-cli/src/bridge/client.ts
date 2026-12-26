@@ -42,6 +42,73 @@ export {
   writeActiveSessionFile,
 };
 
+export const CLIENT_VERSION = "1.1.0";
+
+export interface VersionCheckResult {
+  clientVersion: string;
+  bridgeVersion: string | null;
+  compatible: boolean;
+  status: "ok" | "bridge_outdated" | "client_outdated" | "unknown";
+  warning?: string;
+}
+
+function parseSemverTuple(v: string): [number, number, number] | null {
+  const m = v.trim().match(/^(\d+)\.(\d+)(?:\.(\d+))?/);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3] ?? "0")];
+}
+
+export function checkVersionConsistency(bridgeVersion?: string | null): VersionCheckResult {
+  if (!bridgeVersion || !bridgeVersion.trim()) {
+    return {
+      clientVersion: CLIENT_VERSION,
+      bridgeVersion: null,
+      compatible: false,
+      status: "unknown",
+      warning: `Bridge did not report bridgeVersion (expected ${CLIENT_VERSION}). Restart PmxEditor after deploying PmxAgentBridge.dll.`,
+    };
+  }
+  const bv = bridgeVersion.trim();
+  const cVer = parseSemverTuple(CLIENT_VERSION);
+  const bVer = parseSemverTuple(bv);
+  if (!cVer || !bVer) {
+    const eq = bv === CLIENT_VERSION;
+    return {
+      clientVersion: CLIENT_VERSION,
+      bridgeVersion: bv,
+      compatible: eq,
+      status: eq ? "ok" : "bridge_outdated",
+      ...(eq ? {} : { warning: `Bridge version (${bv}) differs from MCP/CLI client version (${CLIENT_VERSION}).` }),
+    };
+  }
+  for (let i = 0; i < 3; i++) {
+    if (bVer[i] < cVer[i]) {
+      return {
+        clientVersion: CLIENT_VERSION,
+        bridgeVersion: bv,
+        compatible: false,
+        status: "bridge_outdated",
+        warning: `PmxAgentBridge (${bv}) is older than MCP/CLI client (${CLIENT_VERSION}). Close PmxEditor, run scripts/deploy.ps1, and restart PmxEditor so new RPC operations are available.`,
+      };
+    }
+    if (bVer[i] > cVer[i]) {
+      return {
+        clientVersion: CLIENT_VERSION,
+        bridgeVersion: bv,
+        compatible: false,
+        status: "client_outdated",
+        warning: `MCP/CLI client (${CLIENT_VERSION}) is older than PmxAgentBridge (${bv}). Rebuild mcp-cli and reconnect/restart the MCP server so new tools/actions appear.`,
+      };
+    }
+  }
+  return {
+    clientVersion: CLIENT_VERSION,
+    bridgeVersion: bv,
+    compatible: true,
+    status: "ok",
+  };
+}
+
 export interface BridgeConfig {
   url?: string;
   port?: number;
@@ -112,6 +179,8 @@ export interface BatchStepInput {
   params?: Record<string, unknown>;
   as?: string;
   syncNow?: boolean;
+  continueOnError?: boolean;
+  when?: Record<string, unknown>;
 }
 
 export interface BatchOptions {
@@ -739,6 +808,8 @@ export class BridgeClient {
       params: s.params ?? {},
       ...(s.as ? { as: s.as } : {}),
       ...(s.syncNow !== undefined ? { syncNow: s.syncNow } : {}),
+      ...(s.continueOnError !== undefined ? { continueOnError: s.continueOnError } : {}),
+      ...(s.when !== undefined ? { when: s.when } : {}),
     }));
 
     const payload = {

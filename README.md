@@ -15,10 +15,10 @@ An open-source **MCP (Model Context Protocol)** & **CLI** bridge plugin for **Pm
 `pmxeditor-mcp` exposes PmxEditor to AI agents and command-line workflows without bloating LLM context:
 
 - **Direct3D9 Viewport Readback & 4-Way Multiview**: Captures `PmxView` (including 4-way split panes), `TransformView`, and `SubView` directly from PmxEditor's internal Direct3D9 pipeline (works even when the window is occluded), with camera presets, material/bone auto-fit framing, and single-image 4-way turnaround sheets.
-- **19 Domains / 185 Operations Folded into 8 MCP Tools**: All 185 PmxEditor operations are folded into 8 compact MCP tools (~3.5 KB total `tools/list` schema) with on-demand schema discovery (`pe_catalog` -> `pe_help` -> `pe_call` / `pe_batch`) and atomic batching (single `Ctrl+Z` undo entry).
+- **19 Domains / 199 Operations Folded into 8 MCP Tools**: All 199 PmxEditor operations are folded into 8 compact MCP tools (< 4.5 KB total `tools/list` schema) with on-demand schema discovery (`pe_catalog` -> `pe_help` -> `pe_call` / `pe_batch`) and multi-step pipeline orchestration (`pe_batch` with atomic undo, `$alias.field` / `${alias.field}` chaining, `when` conditions, `continueOnError`, `meta.wait`, and `captureAfter`).
 - **L0–L3 Live & Offline PMX 2.0/2.1 Query Engine**: Progressive inspection from global snapshot and bone-tree outline to filtered search, weight reverse-lookup, morph displacement stats, physics connectivity graphs, missing-texture audits, and 55+ model diagnostics. Powered by a zero-dependency binary PMX 2.0/2.1 parser that also runs offline without launching PmxEditor.
-- **Third-Party PE Plugin Invocation**: Enumerates and invokes other installed PE, C-Plugin, Import, Export, and Checker plugins synchronously or asynchronously (for modal GUI plugins), with self-invocation protection.
-- **Multi-PE Session Routing & Native Status Bar**: Runs alongside multiple PmxEditor windows simultaneously (`19840..19859`), routing by port, PID, or model/window name, with a native bottom status bar embedded in `PmxForm`.
+- **Third-Party PE Plugin UI Automation, Presets & Surface Editor**: Auto-detects installed GUI plugins (WinForms & `MetroFramework`) and active built-in adapters (`plugin.gui_list`), inspects/edits internal plugin controls with read-back verification (`controls`, `get_value`, `set_value`, `click`, `ui_interact`), saves/loads per-part parameter presets (`preset_save`, `preset_load`), and provides a dedicated Surface Auto-Setting controller (`plugin.surface_control`).
+- **Multi-PE Session Routing, Version Check & Native Status Bar**: Runs alongside multiple PmxEditor windows simultaneously (`19840..19859`), routing by port, PID, or model/window name, checks bridge/client version consistency in `pe_status`, and embeds a native bottom status bar in `PmxForm`.
 
 ## Releases (Prebuilt Download — No .NET SDK Needed)
 
@@ -137,16 +137,16 @@ Copy [`skills/pmxeditor/SKILL.md`](skills/pmxeditor/SKILL.md) into your agent's 
 
 | Tool | Purpose |
 |---|---|
-| `pe_status` | Bridge health, model state, multi-PE session listing (`list_sessions`), and default session switching (`select_session`). |
-| `pe_catalog` | Progressive discovery across all 19 domains / 185 operations by domain, search term, or tag. |
+| `pe_status` | Bridge health, bridge/client `versionCheck`, model state, multi-PE session listing (`list_sessions`), and default session switching (`select_session`). |
+| `pe_catalog` | Progressive discovery across all 19 domains / 199 operations by domain, search term, or tag. |
 | `pe_help` | On-demand parameter schemas, types, defaults, and examples for specific `domain.action` operations. |
 | `pe_query` | L0–L3 PMX query suite against live PmxEditor or offline `.pmx` files (`filePath`). |
 | `pe_view` | Direct3D9 viewport capture, camera presets, and multiview sheets returned as native MCP images. |
 | `pe_call` | Execute any `<domain>.<action>` operation with schema validation and response folding. |
-| `pe_batch` | Atomic multi-step pipeline (single `Ctrl+Z` undo entry, `$alias.field` output chaining, optional `captureAfter`). |
-| `pe_plugin` | List, search, inspect, and invoke other installed PE / C / Import / Export / Checker plugins (`async` supported for GUI dialogs). |
+| `pe_batch` | Multi-step pipeline orchestration (single `Ctrl+Z` atomic undo, `$alias.field` / `${alias.field}` chaining, `when` conditions, `continueOnError`, `syncNow`, `meta.wait`, optional `captureAfter`). |
+| `pe_plugin` | Auto-detect installed GUI plugins, inspect/edit third-party WinForms/Metro controls (`controls`, `get_value`, `set_value`, `click`, `ui_interact`), save/load per-part presets (`preset_save`, `preset_load`), control Surface Editor (`surface_control`), and invoke PE/C/Import/Export/Checker plugins. |
 
-**All 19 Domains (185 Operations)**: `meta` (4) · `file` (10) · `model` (11) · `ui` (8) · `view` (12) · `camera` (8) · `selection` (10) · `transform` (12) · `plugin` (7) · `query` (13) · `vertex` (12) · `face` (8) · `material` (12) · `bone` (13) · `morph` (12) · `display` (8) · `body` (9) · `joint` (8) · `softbody` (8)
+**All 19 Domains (199 Operations)**: `meta` (5) · `file` (10) · `model` (11) · `ui` (8) · `view` (12) · `camera` (8) · `selection` (10) · `transform` (12) · `plugin` (20) · `query` (13) · `vertex` (12) · `face` (8) · `material` (12) · `bone` (13) · `morph` (12) · `display` (8) · `body` (9) · `joint` (8) · `softbody` (8)
 
 ### Multi-Session Routing
 

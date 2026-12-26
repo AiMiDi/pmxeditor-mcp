@@ -15,7 +15,7 @@ Use this skill whenever the user wants to inspect, diagnose, visualize, batch-ed
 
 ---
 
-## Core Tool Surface (8 Folded MCP Tools, 185 Ops across 19 Domains)
+## Core Tool Surface (8 Folded MCP Tools, 199 Ops across 19 Domains)
 
 | MCP Tool | CLI Equivalent | Purpose |
 |---|---|---|
@@ -25,8 +25,8 @@ Use this skill whenever the user wants to inspect, diagnose, visualize, batch-ed
 | `pe_query` | `pe query <kind> [--file <pmx>]` | L0–L3 PMX query suite (`snapshot`, `bone_tree`, `materials`, `morphs`, `display_frames`, `physics`, `search`, `bounds`, `weights`, `morph_impact`, `physics_graph`, `assets`, `diagnostics`) |
 | `pe_view` | `pe view capture` / `pe view multiview` | Capture `pmxview`, `pmxview_pane`, `transformview`, `subview`, `mainform`, `window`, or a labeled `multiview` contact sheet |
 | `pe_call` | `pe <domain> <action> [flags]` | Execute any single `<domain>.<action>` operation |
-| `pe_batch` | `pe batch --json '[...]'` | Execute multi-step atomic edits as **1 Undo entry**, with `$alias.field` output chaining and optional `captureAfter` |
-| `pe_plugin` | `pe plugin list\|search\|info\|run` | Discover, inspect, and invoke other installed PE/C/Import/Export/Checker plugins |
+| `pe_batch` | `pe batch --json '[...]'` | Execute multi-step cross-domain pipelines (1 atomic Undo, `$alias.field`/`${alias.field}` chaining, `when` conditions, `continueOnError`, `syncNow`, `meta.wait`, optional `captureAfter`) |
+| `pe_plugin` | `pe plugin list\|gui_list\|controls\|set_value\|click\|preset_save\|preset_load\|surface_control` | Auto-detect installed GUI plugins, inspect/edit third-party plugin controls with read-back verification, save/load per-part presets, and control Surface Editor |
 
 ---
 
@@ -68,6 +68,20 @@ Use this skill whenever the user wants to inspect, diagnose, visualize, batch-ed
   <PmxAgent路径>\scripts\pe.cmd session use <selector>
   <PmxAgent路径>\scripts\pe.cmd query snapshot --session 19841
   ```
+
+---
+
+## Third-Party Plugin UI Automation, Presets & Surface Editor
+
+- **Auto-detect installed GUI plugins**: Call `pe_plugin(action="gui_list")` first to detect which WinForms/Metro GUI plugins and built-in adapters (`surface_editor`, `uv_editor`, `high_poly`, `spherical_normal`, `mambo_sode`, `semi_standard_bones`, `multi_param`, `round_zero`, `size_change`, `position_offset`, `position_fit`, `body_group`, `bj_control`, `color_change`, etc.) are actually installed and enabled in the active PmxEditor instance.
+- **Inspect & control any GUI plugin**:
+  - `pe_plugin(action="ui_open", target="<adapterId|pe:N|menuText>")` — open or reuse the plugin window safely (supports modeless & modal forms).
+  - `pe_plugin(action="controls", window="...", params={"ensureOpen": true})` — enumerate interactive controls (`semanticPath`, inferred labels, types, ranges/items, menus, statusBar; includes inactive TabPages).
+  - `pe_plugin(action="get_value", window="...", control="...")` / `pe_plugin(action="set_value", window="...", control="...", value=...)` — read or modify numeric/combo/radio/checkbox/checked_listbox/trackbar/text/tab controls with automatic TabPage activation and mandatory read-back verification (`before`/`after`/`verified`).
+  - `pe_plugin(action="click", window="...", control="...")` — trigger buttons or `menu:<name/path>` items (use `async: true` for modal dialogs).
+  - `pe_plugin(action="ui_interact", window="...", params={"steps": [...], "readBack": [...], "captureAfter": true})` — run multi-step widget sequences with unified read-back and optional window capture.
+  - `pe_plugin(action="preset_save" | "preset_load" | "presets", ...)` — save/restore per-part parameter presets (e.g. `part: "skirt" | "hair_back"`) in dependency-safe order with read-back verification.
+- **Dedicated Surface Auto-Setting controller**: `pe_plugin(action="surface_control", params={"mode": "pmx", "readSelection": true, "splitH": 6, "splitC": 8, ...})` — auto-detects `PMDESurfaceEditor`, switches PMX/PMD, reads view selection, sets divisions & options, triggers actions, and returns verified read-back state.
 
 ---
 

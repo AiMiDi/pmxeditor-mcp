@@ -1,4 +1,4 @@
-import { BridgeClient, BridgeError } from "../bridge/client.js";
+import { BridgeClient, BridgeError, checkVersionConsistency } from "../bridge/client.js";
 import { FoldOptions, foldResponse } from "../bridge/folding.js";
 import { OperationCatalog, defaultCatalog } from "../catalog/registry.js";
 import { runOfflineQuery } from "../pmx/queryEngine.js";
@@ -55,7 +55,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "pe_catalog",
-    description: "Browse 19 PE domains (~185 ops). Omit args for domains; filter by domain/search/tag.",
+    description: "Browse 19 PE domains (~198 ops). Omit args for domains; filter by domain/search/tag.",
     inputSchema: {
       type: "object",
       properties: {
@@ -213,18 +213,42 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "pe_plugin",
-    description: "Discover, search, inspect, or run other installed PE/C/Import/Export/Checker plugins.",
+    description: "Discover, run, and control PE plugins, GUI widgets, presets, and Surface Editor.",
     inputSchema: {
       type: "object",
       properties: {
-        action: { type: "string", enum: ["list", "search", "info", "run", "import", "export", "check"] },
-        query: { type: "string" },
+        action: {
+          type: "string",
+          enum: [
+            "list",
+            "search",
+            "info",
+            "run",
+            "import",
+            "export",
+            "check",
+            "gui_list",
+            "ui_windows",
+            "ui_open",
+            "ui_close",
+            "controls",
+            "get_value",
+            "set_value",
+            "click",
+            "ui_interact",
+            "preset_save",
+            "preset_load",
+            "presets",
+            "surface_control",
+          ],
+        },
         target: {},
-        kind: { type: "string" },
+        window: {},
+        control: {},
+        value: {},
         async: { type: "boolean" },
         path: { type: "string" },
-        ext: { type: "string" },
-        filter: { type: "string" },
+        params: { type: "object" },
         session: { type: "string" },
       },
       required: ["action"],
@@ -299,10 +323,23 @@ function extractBatchStepImages(data: unknown): { cleaned: unknown; imageBlocks:
   return { cleaned: rec, imageBlocks };
 }
 
+function hasDollarRef(val: unknown): boolean {
+  if (typeof val === "string") {
+    return val.startsWith("$") || val.includes("${");
+  }
+  if (Array.isArray(val)) {
+    return val.some((item) => hasDollarRef(item));
+  }
+  if (val !== null && typeof val === "object") {
+    return Object.values(val as Record<string, unknown>).some((v) => hasDollarRef(v));
+  }
+  return false;
+}
+
 function stripDollarRefs(params: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(params)) {
-    if (typeof v === "string" && v.startsWith("$")) continue;
+    if (hasDollarRef(v)) continue;
     out[k] = v;
   }
   return out;
@@ -404,7 +441,8 @@ export class McpToolDispatcher {
     const summary = await this.bridge.statusSummary(session);
     const health = summary.health;
     const isBusy = health.uiBusy === true || health.uiResponsive === false;
-    const out: Record<string, unknown> = { ok: true, bridge: health };
+    const versionCheck = checkVersionConsistency(health.bridgeVersion);
+    const out: Record<string, unknown> = { ok: true, bridge: health, versionCheck };
     if (summary.sessions && summary.sessions.length > 1) {
       out.activeSession = summary.activeSession;
       out.sessions = summary.sessions;
@@ -586,7 +624,14 @@ export class McpToolDispatcher {
       return errorResult("INVALID_PARAMS", "'steps' must be a non-empty array of { operation, params?, as? }.");
     }
 
-    const normalizedSteps: Array<{ operation: string; params: Record<string, unknown>; as?: string }> = [];
+    const normalizedSteps: Array<{
+      operation: string;
+      params: Record<string, unknown>;
+      as?: string;
+      syncNow?: boolean;
+      continueOnError?: boolean;
+      when?: Record<string, unknown>;
+    }> = [];
     for (let i = 0; i < args.steps.length; i++) {
       const rawStep = args.steps[i] as Record<string, unknown>;
       const opName = String(rawStep?.operation ?? rawStep?.op ?? "").trim().toLowerCase();
@@ -603,9 +648,9 @@ export class McpToolDispatcher {
       if (!spec) {
         return errorResult("INVALID_PARAMS", `Step ${i}: unknown operation '${opName}'.`);
       }
-      // Check types of supplied concrete params (don't fail required check if supplied via $ref)
+      // Check types of supplied concrete params (don't fail required check if supplied via $ref / ${ref})
       const val = this.catalog.validateParams(opName, checkParams);
-      const realErrors = val.errors.filter((e) => !(e.param in stepParams && typeof stepParams[e.param] === "string" && (stepParams[e.param] as string).startsWith("$")));
+      const realErrors = val.errors.filter((e) => !(e.param in stepParams && hasDollarRef(stepParams[e.param])));
       if (realErrors.length > 0) {
         return errorResult("INVALID_PARAMS", `Step ${i} (${opName}): ${realErrors.map((e) => e.message).join("; ")}`, realErrors);
       }
@@ -614,6 +659,11 @@ export class McpToolDispatcher {
         operation: opName,
         params: stepParams,
         ...(typeof rawStep.as === "string" && rawStep.as ? { as: rawStep.as } : {}),
+        ...(typeof rawStep.syncNow === "boolean" ? { syncNow: rawStep.syncNow } : {}),
+        ...(typeof rawStep.continueOnError === "boolean" ? { continueOnError: rawStep.continueOnError } : {}),
+        ...(rawStep.when && typeof rawStep.when === "object" && !Array.isArray(rawStep.when)
+          ? { when: rawStep.when as Record<string, unknown> }
+          : {}),
       });
     }
 
@@ -652,14 +702,35 @@ export class McpToolDispatcher {
       export: "export_ext",
       export_ext: "export_ext",
       check: "check",
+      gui_list: "gui_list",
+      ui_windows: "ui_windows",
+      ui_open: "ui_open",
+      ui_close: "ui_close",
+      controls: "controls",
+      get_value: "get_value",
+      set_value: "set_value",
+      click: "click",
+      ui_interact: "ui_interact",
+      preset_save: "preset_save",
+      preset_load: "preset_load",
+      presets: "presets",
+      surface_control: "surface_control",
     };
     const mapped = actionMap[rawAction];
     if (!mapped) {
-      return errorResult("INVALID_PARAMS", `Invalid plugin action '${rawAction}'. Use list, search, info, run, import, export, or check.`);
+      return errorResult(
+        "INVALID_PARAMS",
+        `Invalid plugin action '${rawAction}'. Use list, search, info, run, import, export, check, gui_list, ui_windows, ui_open, ui_close, controls, get_value, set_value, click, ui_interact, preset_save, preset_load, presets, or surface_control.`
+      );
     }
 
     const session = extractSessionArg(args);
-    const { action: _ignored, session: _ignoredSession, ...params } = args;
+    const { action: _ignored, session: _ignoredSession, params: nestedParams, ...flatRest } = args;
+    const extraObj =
+      nestedParams && typeof nestedParams === "object" && !Array.isArray(nestedParams)
+        ? (nestedParams as Record<string, unknown>)
+        : {};
+    const params: Record<string, unknown> = { ...extraObj, ...flatRest };
     const opName = `plugin.${mapped}`;
     const validation = this.catalog.validateParams(opName, params);
     if (!validation.valid) {
@@ -667,6 +738,9 @@ export class McpToolDispatcher {
     }
 
     const res = await this.bridge.rpc(opName, params, undefined, undefined, session);
-    return { content: [jsonBlock(res)] };
+    const { cleaned, imageBlock } = extractImageBlocks(res.data);
+    const blocks: McpContentBlock[] = [jsonBlock({ data: cleaned, meta: res.meta })];
+    if (imageBlock) blocks.push(imageBlock);
+    return { content: blocks };
   }
 }

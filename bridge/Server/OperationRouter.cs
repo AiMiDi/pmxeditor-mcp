@@ -332,18 +332,42 @@ namespace PmxAgentBridge.Server
                     string stepOp = stepArgs.GetString("op", null) ?? stepArgs.GetString("operation", null);
                     string alias = stepArgs.GetString("as", null);
                     bool syncNow = stepArgs.GetBool("syncNow", false);
+                    bool stepContinueOnError = stepArgs.GetBool("continueOnError", false);
+                    var whenCond = stepArgs.GetArgs("when");
 
                     try
                     {
                         if (string.IsNullOrWhiteSpace(stepOp))
                             throw new BridgeException("INVALID_STEP", "Batch step " + i + " is missing 'op'.");
 
+                        if (whenCond != null && !EvaluateWhenCondition(whenCond, aliases, out string skipReason))
+                        {
+                            stepSw.Stop();
+                            completedCount++;
+                            var skippedEntry = new Dictionary<string, object>
+                            {
+                                ["index"] = i,
+                                ["op"] = stepOp.Trim().ToLowerInvariant(),
+                                ["ok"] = true,
+                                ["skipped"] = true,
+                                ["skipReason"] = skipReason,
+                                ["durationMs"] = Math.Round(stepSw.Elapsed.TotalMilliseconds, 2)
+                            };
+                            if (!string.IsNullOrWhiteSpace(alias))
+                            {
+                                skippedEntry["as"] = alias;
+                                aliases[alias.Trim()] = new Dictionary<string, object> { ["skipped"] = true };
+                            }
+                            stepResults.Add(skippedEntry);
+                            continue;
+                        }
+
                         ParseOperation(stepOp, out string domain, out string action);
                         var handler = ResolveHandler(domain);
 
-                        // Flush deferred working PMX before viewport capture or explicit syncNow
+                        // Flush deferred working PMX before viewport capture, selection, plugin UI ops, or explicit syncNow
                         if (atomicUndo && ctx.HasPendingBatchCommit &&
-                            (syncNow || IsViewCaptureOp(domain, action) || IsDirectSceneOp(domain, action)))
+                            (syncNow || IsViewCaptureOp(domain, action) || IsDirectSceneOp(domain, action) || NeedsLiveSceneFlush(domain, action)))
                         {
                             // Intermediate sync without pushing extra undo entries
                             FlushBatchSilentUndo(ctx);
@@ -402,6 +426,12 @@ namespace PmxAgentBridge.Server
                         };
                         if (!string.IsNullOrWhiteSpace(alias))
                             entry["as"] = alias;
+                        if (stepContinueOnError)
+                        {
+                            entry["continuedOnError"] = true;
+                            stepResults.Add(entry);
+                            continue;
+                        }
                         stepResults.Add(entry);
 
                         if (stopOnError)
@@ -502,8 +532,88 @@ namespace PmxAgentBridge.Server
             if (string.Equals(domain, "model", StringComparison.OrdinalIgnoreCase))
                 return action == "undo" || action == "redo";
             if (string.Equals(domain, "plugin", StringComparison.OrdinalIgnoreCase))
-                return action == "run" || action == "import_ext";
+                return action == "run" || action == "import_ext" || action == "click" || action == "ui_interact" || action == "surface_control";
             return false;
+        }
+
+        private static bool NeedsLiveSceneFlush(string domain, string action)
+        {
+            if (string.Equals(domain, "selection", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (string.Equals(domain, "plugin", StringComparison.OrdinalIgnoreCase))
+                return action == "ui_open" || action == "set_value" || action == "preset_load" || action == "controls";
+            return false;
+        }
+
+        private static bool EvaluateWhenCondition(JsonArgs whenCond, Dictionary<string, object> aliases, out string reason)
+        {
+            reason = null;
+            string refExpr = whenCond.GetString("ref");
+            if (string.IsNullOrWhiteSpace(refExpr))
+                return true;
+
+            string path = refExpr.Trim();
+            if (path.StartsWith("$")) path = path.Substring(1);
+            object val;
+            try
+            {
+                val = LookupAliasPath(path, aliases);
+            }
+            catch
+            {
+                reason = "Reference '$" + path + "' not found";
+                return false;
+            }
+
+            if (whenCond.ContainsKey("equals"))
+            {
+                object expected = whenCond.GetRaw("equals");
+                if (!ConditionValuesEqual(val, expected))
+                {
+                    reason = "$" + path + " (" + Convert.ToString(val, CultureInfo.InvariantCulture) + ") != " + Convert.ToString(expected, CultureInfo.InvariantCulture);
+                    return false;
+                }
+            }
+            if (whenCond.ContainsKey("notEquals"))
+            {
+                object unexpected = whenCond.GetRaw("notEquals");
+                if (ConditionValuesEqual(val, unexpected))
+                {
+                    reason = "$" + path + " == " + Convert.ToString(unexpected, CultureInfo.InvariantCulture);
+                    return false;
+                }
+            }
+            if (whenCond.Has("truthy"))
+            {
+                bool wantTruthy = whenCond.GetBool("truthy", true);
+                bool isTruthy = IsTruthyValue(val);
+                if (isTruthy != wantTruthy)
+                {
+                    reason = "$" + path + " truthy=" + isTruthy + " (expected " + wantTruthy + ")";
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static bool ConditionValuesEqual(object a, object b)
+        {
+            if (a == null && b == null) return true;
+            if (a == null || b == null) return false;
+            if (a is bool ba && JsonCodec.TryToBool(b, out bool bb)) return ba == bb;
+            if (JsonCodec.TryToDouble(a, out double da) && JsonCodec.TryToDouble(b, out double db))
+                return Math.Abs(da - db) < 1e-6;
+            return string.Equals(Convert.ToString(a, CultureInfo.InvariantCulture), Convert.ToString(b, CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsTruthyValue(object v)
+        {
+            if (v == null) return false;
+            if (v is bool b) return b;
+            if (v is string s) return !string.IsNullOrEmpty(s);
+            if (JsonCodec.TryToDouble(v, out double d)) return Math.Abs(d) > 1e-12;
+            if (v is ICollection col) return col.Count > 0;
+            return true;
         }
 
         private BridgeContext CreateContext(FoldOptions fold, bool inBatch, int port)

@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { BridgeClient, BridgeConfig, BridgeError } from "./bridge/client.js";
+import { BridgeClient, BridgeConfig, BridgeError, checkVersionConsistency } from "./bridge/client.js";
 import { DetailTier, FoldOptions } from "./bridge/folding.js";
 import { defaultCatalog } from "./catalog/registry.js";
 import { ParamSpec } from "./catalog/types.js";
@@ -127,8 +127,19 @@ function coerceParamValue(raw: string | boolean, spec?: ParamSpec): unknown {
     }
     case "object":
       return JSON.parse(trimmed);
-    case "string":
     case "any":
+      if (trimmed === "true") return true;
+      if (trimmed === "false") return false;
+      if (/^-?\d+(\.\d+)?$/.test(trimmed)) return Number(trimmed);
+      if ((trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
+        try {
+          return JSON.parse(trimmed);
+        } catch {
+          return raw;
+        }
+      }
+      return raw;
+    case "string":
     default:
       return raw;
   }
@@ -166,7 +177,7 @@ function renderOutput(payload: unknown, format: OutputFormat): string {
     if (payload && typeof payload === "object") {
       const rec = payload as Record<string, unknown>;
       const dataObj = (rec.data && typeof rec.data === "object" ? rec.data : rec) as Record<string, unknown>;
-      for (const k of ["items", "domains", "operations", "bodies", "checks", "sessions"]) {
+      for (const k of ["items", "domains", "operations", "bodies", "checks", "sessions", "windows", "controls", "presets"]) {
         if (Array.isArray(dataObj[k]) && (dataObj[k] as unknown[]).every((x) => x && typeof x === "object")) {
           return formatTable(dataObj[k] as Array<Record<string, unknown>>);
         }
@@ -348,7 +359,7 @@ function printUsage(): string {
     "  pe query <kind> [flags] [--file <path.pmx>]",
     "  pe view capture [--target pmxview|transformview|subview|mainform|window] [--preset front|...] [--out shot.png]",
     "  pe view multiview [--angles front,back,left,right] [--out sheet.png]",
-    "  pe plugin list|search|info|run|import|export|check [...]",
+    "  pe plugin list|search|info|run|import|export|check|gui_list|ui_windows|ui_open|ui_close|controls|get_value|set_value|click|ui_interact|preset_save|preset_load|presets|surface_control [...]",
     "  pe batch <file.json | --json '[...]'> [--atomic-undo]",
     "  pe <domain> <action> [--param value ...] [--json '{...}'] [--limit 50] [--offset 0] [--fields a,b]",
     "  pe mcp",
@@ -436,7 +447,7 @@ export async function runCli(
           throw new CliUsageError("Batch --json must be an array of steps or { steps: [...] }");
         }
       } else if (parsed.positionals[1]) {
-        const rawFile = fs.readFileSync(parsed.positionals[1], "utf8");
+        const rawFile = fs.readFileSync(parsed.positionals[1], "utf8").replace(/^\uFEFF/, "");
         const parsedBatch = JSON.parse(rawFile);
         if (Array.isArray(parsedBatch)) {
           steps = parsedBatch;
@@ -558,7 +569,8 @@ export async function runCli(
       const summary = await client.statusSummary();
       const health = summary.health;
       const isBusy = health.uiBusy === true || health.uiResponsive === false;
-      const out: Record<string, unknown> = { ok: true, bridge: health };
+      const versionCheck = checkVersionConsistency(health.bridgeVersion);
+      const out: Record<string, unknown> = { ok: true, bridge: health, versionCheck };
       if (summary.sessions && summary.sessions.length > 1) {
         out.activeSession = summary.activeSession;
         out.sessions = summary.sessions;
@@ -684,7 +696,9 @@ export async function runCli(
     if (cmd === "plugin") {
       const rawSub = parsed.positionals[1]?.toLowerCase();
       if (!rawSub) {
-        throw new CliUsageError("Usage: pe plugin <list|search|info|run|import|export|check> [args]");
+        throw new CliUsageError(
+          "Usage: pe plugin <list|search|info|run|import|export|check|gui_list|ui_windows|ui_open|ui_close|controls|get_value|set_value|click|ui_interact|preset_save|preset_load|presets|surface_control> [args]"
+        );
       }
       const actionMap: Record<string, string> = {
         list: "list",
@@ -696,18 +710,59 @@ export async function runCli(
         export: "export_ext",
         export_ext: "export_ext",
         check: "check",
+        gui_list: "gui_list",
+        "gui-list": "gui_list",
+        ui_windows: "ui_windows",
+        "ui-windows": "ui_windows",
+        ui_open: "ui_open",
+        "ui-open": "ui_open",
+        ui_close: "ui_close",
+        "ui-close": "ui_close",
+        controls: "controls",
+        get_value: "get_value",
+        "get-value": "get_value",
+        set_value: "set_value",
+        "set-value": "set_value",
+        click: "click",
+        ui_interact: "ui_interact",
+        "ui-interact": "ui_interact",
+        preset_save: "preset_save",
+        "preset-save": "preset_save",
+        preset_load: "preset_load",
+        "preset-load": "preset_load",
+        presets: "presets",
+        surface_control: "surface_control",
+        "surface-control": "surface_control",
       };
       const action = actionMap[rawSub];
       if (!action) {
         throw new CliUsageError(`Unknown plugin action '${rawSub}'`);
       }
 
-      // Positional convenience: pe plugin search <q>, pe plugin run <target>, pe plugin info <target>, pe plugin import <path>
+      // Positional convenience
       if (parsed.positionals[2]) {
         if (action === "search" && !remainingFlags.query) remainingFlags.query = parsed.positionals[2];
-        else if ((action === "info" || action === "run") && !remainingFlags.target) remainingFlags.target = parsed.positionals[2];
+        else if ((action === "info" || action === "run" || action === "ui_open") && !remainingFlags.target) remainingFlags.target = parsed.positionals[2];
         else if ((action === "import_ext" || action === "export_ext") && !remainingFlags.path) remainingFlags.path = parsed.positionals[2];
+        else if ((action === "ui_close" || action === "controls" || action === "get_value" || action === "set_value" || action === "click" || action === "ui_interact" || action === "preset_save") && !remainingFlags.window) {
+          remainingFlags.window = parsed.positionals[2];
+        } else if (action === "preset_load" && !remainingFlags.name && !remainingFlags.part && !remainingFlags.path) {
+          remainingFlags.name = parsed.positionals[2];
+        }
       }
+      if (parsed.positionals[3]) {
+        if ((action === "get_value" || action === "set_value" || action === "click") && !remainingFlags.control) {
+          remainingFlags.control = parsed.positionals[3];
+        } else if (action === "preset_save" && !remainingFlags.name) {
+          remainingFlags.name = parsed.positionals[3];
+        }
+      }
+      if (parsed.positionals[4] && action === "set_value" && remainingFlags.value === undefined) {
+        remainingFlags.value = parsed.positionals[4];
+      }
+
+      const outPath = typeof remainingFlags.out === "string" ? remainingFlags.out : undefined;
+      delete remainingFlags.out;
 
       const opName = `plugin.${action}`;
       const params = buildParamsForOp(opName, remainingFlags, jsonParam);
@@ -717,7 +772,32 @@ export async function runCli(
       }
 
       const client = new BridgeClient(bridgeConfig);
-      const res = await client.rpc(opName, params, fold);
+      const res = await client.rpc<Record<string, unknown>>(opName, params, fold);
+      const data = res.data;
+      if (data && typeof data === "object" && typeof data.base64 === "string") {
+        const b64 = data.base64;
+        if (outPath) {
+          const resolvedOut = path.resolve(outPath);
+          fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
+          fs.writeFileSync(resolvedOut, Buffer.from(b64, "base64"));
+        }
+        const { base64: _stripped, ...rest } = data;
+        io.stdout(
+          renderOutput(
+            {
+              data: {
+                ...rest,
+                base64Length: b64.length,
+                ...(outPath ? { writtenTo: path.resolve(outPath) } : {}),
+              },
+              meta: res.meta,
+            },
+            format
+          )
+        );
+        return 0;
+      }
+
       io.stdout(renderOutput(res, format));
       return 0;
     }

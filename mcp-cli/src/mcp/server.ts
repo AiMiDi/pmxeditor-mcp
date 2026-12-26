@@ -1,7 +1,7 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { BridgeClient, BridgeConfig } from "../bridge/client.js";
+import { BridgeClient, BridgeConfig, CLIENT_VERSION } from "../bridge/client.js";
 import { OperationCatalog, defaultCatalog } from "../catalog/registry.js";
 import { MCP_TOOLS, McpToolDispatcher } from "./tools.js";
 
@@ -19,7 +19,7 @@ export function createPmxMcpServer(options: CreateMcpServerOptions = {}): Server
   const server = new Server(
     {
       name: "pmxeditor-agent",
-      version: "1.0.0",
+      version: CLIENT_VERSION,
     },
     {
       capabilities: {

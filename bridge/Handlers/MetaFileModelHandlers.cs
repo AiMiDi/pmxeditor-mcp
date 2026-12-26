@@ -125,7 +125,7 @@ namespace PmxAgentBridge.Handlers
                 }
 
                 case "capabilities":
-                    return new Dictionary<string, object>
+                    return ctx.RunOnUi(() => new Dictionary<string, object>
                     {
                         ["bridgeVersion"] = ctx.BridgeVersion ?? "1.0.0",
                         ["peName"] = ctx.Host?.Name ?? "PmxEditor",
@@ -140,10 +140,13 @@ namespace PmxAgentBridge.Handlers
                             ["multiviewCapture"] = true,
                             ["splitPaneCapture"] = true,
                             ["pluginOrchestration"] = true,
+                            ["pluginUiAutomation"] = true,
+                            ["pluginPresets"] = true,
                             ["querySuite"] = new[] { "L0", "L1", "L2", "L3" },
                             ["pmxAnalyzeData"] = true
-                        }
-                    };
+                        },
+                        ["enabledPluginAdapters"] = PluginUiAutomation.GetEnabledAdaptersSummary(ctx)
+                    });
 
                 case "windows":
                 {
@@ -157,6 +160,17 @@ namespace PmxAgentBridge.Handlers
                             ["windows"] = list
                         };
                     });
+                }
+
+                case "wait":
+                {
+                    int ms = Math.Max(10, Math.Min(30000, args.GetInt("ms", 200)));
+                    System.Threading.Thread.Sleep(ms);
+                    return new Dictionary<string, object>
+                    {
+                        ["waited"] = true,
+                        ["ms"] = ms
+                    };
                 }
 
                 default:
@@ -1271,6 +1285,9 @@ namespace PmxAgentBridge.Handlers
                     f.GetType().FullName.IndexOf(key, StringComparison.OrdinalIgnoreCase) >= 0)
                     return f;
             }
+            var plugWin = PluginUiAutomation.FindOpenPluginWindow(ctx, key, includeBuiltin: true);
+            if (plugWin != null && plugWin.Form != null && !plugWin.Form.IsDisposed)
+                return plugWin.Form;
             return null;
         }
 

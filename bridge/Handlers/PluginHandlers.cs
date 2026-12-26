@@ -26,6 +26,19 @@ namespace PmxAgentBridge.Handlers
                 case "import_ext": return HandleImportExt(ctx, args);
                 case "export_ext": return HandleExportExt(ctx, args);
                 case "check": return HandleCheck(ctx, args);
+                case "gui_list": return HandleGuiList(ctx, args);
+                case "ui_windows": return HandleUiWindows(ctx, args);
+                case "ui_open": return HandleUiOpen(ctx, args);
+                case "ui_close": return HandleUiClose(ctx, args);
+                case "controls": return HandleControls(ctx, args);
+                case "get_value": return HandleGetValue(ctx, args);
+                case "set_value": return HandleSetValue(ctx, args);
+                case "click": return HandleClick(ctx, args);
+                case "ui_interact": return HandleUiInteract(ctx, args);
+                case "preset_save": return HandlePresetSave(ctx, args);
+                case "preset_load": return HandlePresetLoad(ctx, args);
+                case "presets": return HandlePresets(ctx, args);
+                case "surface_control": return HandleSurfaceControl(ctx, args);
                 default:
                     throw new BridgeException("UNKNOWN_ACTION", "Unknown action 'plugin." + action + "'.");
             }
@@ -294,6 +307,502 @@ namespace PmxAgentBridge.Handlers
                     ["rawText"] = rawText
                 };
             });
+        }
+
+        // =====================================================================
+        // Third-Party Plugin UI Automation, Auto-Detection & Presets
+        // =====================================================================
+
+        private object HandleGuiList(BridgeContext ctx, JsonArgs args)
+        {
+            bool openOnly = args.GetBool("openOnly", false);
+            bool adaptedOnly = args.GetBool("adaptedOnly", false);
+            bool includeSystem = args.GetBool("includeSystem", true);
+            string query = args.GetString("query");
+
+            return ctx.RunOnUi(() =>
+            {
+                var all = PluginUiAutomation.ScanRegisteredPlugins(ctx, includeSelf: false);
+                var openForms = PluginUiAutomation.CollectPluginForms(ctx, includeBuiltin: false, allPlugins: all);
+
+                var openByPluginId = new Dictionary<string, List<Dictionary<string, object>>>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < openForms.Count; i++)
+                {
+                    var w = openForms[i];
+                    if (w.Plugin == null) continue;
+                    if (!openByPluginId.TryGetValue(w.Plugin.Id, out var list))
+                    {
+                        list = new List<Dictionary<string, object>>();
+                        openByPluginId[w.Plugin.Id] = list;
+                    }
+                    list.Add(PluginUiAutomation.DescribeOpenWindow(w, includeStatus: false));
+                }
+
+                var guiEntries = new List<Dictionary<string, object>>();
+                var enabledAdapters = new List<Dictionary<string, object>>();
+                var seenAdapters = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                for (int i = 0; i < all.Count; i++)
+                {
+                    var p = all[i];
+                    if (!p.HasGui) continue;
+                    if (!includeSystem && p.RelativePath.StartsWith("System\\", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (adaptedOnly && p.Adapter == null)
+                        continue;
+
+                    openByPluginId.TryGetValue(p.Id, out var wins);
+                    bool isOpen = wins != null && wins.Count > 0;
+                    if (openOnly && !isOpen) continue;
+
+                    if (!string.IsNullOrWhiteSpace(query))
+                    {
+                        string q = query.Trim();
+                        bool match =
+                            p.Id.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            p.CleanMenuText.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            p.RelativePath.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            (p.Adapter != null && (
+                                p.Adapter.Id.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                p.Adapter.DisplayName.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                p.Adapter.Category.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0));
+                        if (!match) continue;
+                    }
+
+                    var item = new Dictionary<string, object>
+                    {
+                        ["id"] = p.Id,
+                        ["kind"] = p.Kind,
+                        ["menuText"] = p.CleanMenuText,
+                        ["relativePath"] = p.RelativePath,
+                        ["className"] = p.ClassName,
+                        ["hasGui"] = true,
+                        ["isOpen"] = isOpen,
+                        ["formTypes"] = p.FormTypes,
+                        ["windows"] = wins ?? new List<Dictionary<string, object>>()
+                    };
+
+                    if (p.Adapter != null)
+                    {
+                        item["adapterId"] = p.Adapter.Id;
+                        item["adapterName"] = p.Adapter.DisplayName;
+                        item["category"] = p.Adapter.Category;
+                        item["summary"] = p.Adapter.Summary;
+                        if (p.Adapter.HasDedicatedOp && !string.IsNullOrEmpty(p.Adapter.DedicatedOp))
+                            item["dedicatedOp"] = p.Adapter.DedicatedOp;
+                        if (p.Adapter.KeyControls != null && p.Adapter.KeyControls.Length > 0)
+                            item["keyControls"] = p.Adapter.KeyControls;
+
+                        if (seenAdapters.Add(p.Adapter.Id))
+                        {
+                            var adSum = new Dictionary<string, object>
+                            {
+                                ["adapterId"] = p.Adapter.Id,
+                                ["displayName"] = p.Adapter.DisplayName,
+                                ["category"] = p.Adapter.Category,
+                                ["pluginId"] = p.Id,
+                                ["menuText"] = p.CleanMenuText,
+                                ["isOpen"] = isOpen
+                            };
+                            if (p.Adapter.HasDedicatedOp && !string.IsNullOrEmpty(p.Adapter.DedicatedOp))
+                                adSum["dedicatedOp"] = p.Adapter.DedicatedOp;
+                            enabledAdapters.Add(adSum);
+                        }
+                    }
+                    else
+                    {
+                        item["adapterId"] = "generic_winforms";
+                        item["category"] = "third_party";
+                    }
+
+                    guiEntries.Add(item);
+                }
+
+                var result = ResponseShaper.Paginate(guiEntries, ctx.Fold, (d, idx) => d, "guiPlugin");
+                result["installedGuiCount"] = guiEntries.Count;
+                result["openWindowCount"] = openForms.Count;
+                result["enabledAdapters"] = enabledAdapters;
+                return result;
+            });
+        }
+
+        private object HandleUiWindows(BridgeContext ctx, JsonArgs args)
+        {
+            bool includeBuiltin = args.GetBool("includeBuiltin", false);
+            return ctx.RunOnUi(() =>
+            {
+                var forms = PluginUiAutomation.CollectPluginForms(ctx, includeBuiltin);
+                var items = new List<Dictionary<string, object>>(forms.Count);
+                for (int i = 0; i < forms.Count; i++)
+                    items.Add(PluginUiAutomation.DescribeOpenWindow(forms[i], includeStatus: true));
+                return new Dictionary<string, object>
+                {
+                    ["count"] = items.Count,
+                    ["windows"] = items
+                };
+            });
+        }
+
+        private object HandleUiOpen(BridgeContext ctx, JsonArgs args)
+        {
+            object target = args.GetRaw("target") ?? args.GetRaw("window");
+            if (target == null)
+                throw new BridgeException("INVALID_PARAMS", "Missing required parameter 'target' (adapterId, plugin ID, menu text, or relativePath).");
+
+            bool focus = args.GetBool("focus", false);
+            int timeoutMs = Math.Max(500, args.GetInt("timeoutMs", 6000));
+            bool includeControls = args.GetBool("includeControls", false);
+
+            var win = PluginUiAutomation.EnsurePluginWindow(
+                ctx,
+                target,
+                ensureOpen: true,
+                focus: focus,
+                timeoutMs: timeoutMs,
+                includeBuiltin: false,
+                out bool alreadyOpen,
+                out _);
+
+            return ctx.RunOnUi(() =>
+            {
+                var payload = new Dictionary<string, object>
+                {
+                    ["opened"] = true,
+                    ["alreadyOpen"] = alreadyOpen,
+                    ["window"] = PluginUiAutomation.DescribeOpenWindow(win, includeStatus: true)
+                };
+
+                if (includeControls)
+                {
+                    var ctrls = PluginUiAutomation.EnumerateControls(win.Form, interactiveOnly: true, includeHidden: false, includeMenus: true, includeStatus: true);
+                    var list = new List<Dictionary<string, object>>(ctrls.Count);
+                    for (int i = 0; i < ctrls.Count; i++)
+                        list.Add(PluginUiAutomation.DescribeControl(ctrls[i], compact: true));
+                    payload["controlCount"] = list.Count;
+                    payload["controls"] = list;
+                }
+
+                return payload;
+            });
+        }
+
+        private object HandleUiClose(BridgeContext ctx, JsonArgs args)
+        {
+            object windowKey = args.GetRaw("window") ?? args.GetRaw("target");
+            return ctx.RunOnUi(() =>
+            {
+                var win = PluginUiAutomation.FindOpenPluginWindow(ctx, windowKey, includeBuiltin: false);
+                if (win == null)
+                    throw new BridgeException("PLUGIN_WINDOW_NOT_OPEN", "No open plugin window matched '" + (windowKey ?? "") + "'.");
+
+                var info = PluginUiAutomation.DescribeOpenWindow(win, includeStatus: false);
+                win.Form.Close();
+                Application.DoEvents();
+                bool closed = win.Form.IsDisposed || !win.Form.Visible;
+
+                return new Dictionary<string, object>
+                {
+                    ["closed"] = closed,
+                    ["window"] = info
+                };
+            });
+        }
+
+        private object HandleControls(BridgeContext ctx, JsonArgs args)
+        {
+            object windowKey = args.GetRaw("window") ?? args.GetRaw("target");
+            bool ensureOpen = args.GetBool("ensureOpen", false);
+            bool interactiveOnly = args.GetBool("interactiveOnly", true);
+            bool includeHidden = args.GetBool("includeHidden", false);
+            bool includeMenus = args.GetBool("includeMenus", true);
+            bool includeStatus = args.GetBool("includeStatus", true);
+            bool includeBuiltin = args.GetBool("includeBuiltin", false);
+            int maxDepth = Math.Max(1, args.GetInt("maxDepth", 16));
+            string filter = args.GetString("filter");
+            bool compact = string.Equals(ctx.Fold.Detail, "compact", StringComparison.OrdinalIgnoreCase);
+
+            var win = PluginUiAutomation.EnsurePluginWindow(
+                ctx,
+                windowKey,
+                ensureOpen: ensureOpen,
+                focus: false,
+                timeoutMs: args.GetInt("timeoutMs", 6000),
+                includeBuiltin: includeBuiltin,
+                out bool alreadyOpen,
+                out _);
+
+            return ctx.RunOnUi(() =>
+            {
+                var entries = PluginUiAutomation.EnumerateControls(
+                    win.Form,
+                    interactiveOnly: interactiveOnly,
+                    includeHidden: includeHidden,
+                    includeMenus: includeMenus,
+                    includeStatus: includeStatus,
+                    maxDepth: maxDepth,
+                    filter: filter);
+
+                var res = ResponseShaper.Paginate(
+                    entries,
+                    ctx.Fold,
+                    (e, i) => PluginUiAutomation.DescribeControl(e, compact: compact),
+                    "control");
+                res["alreadyOpen"] = alreadyOpen;
+                res["window"] = PluginUiAutomation.DescribeOpenWindow(win, includeStatus: includeStatus);
+                return res;
+            });
+        }
+
+        private object HandleGetValue(BridgeContext ctx, JsonArgs args)
+        {
+            object windowKey = args.GetRaw("window") ?? args.GetRaw("target");
+            object singleControl = args.GetRaw("control");
+            var multiControls = args.GetList("controls");
+            bool ensureOpen = args.GetBool("ensureOpen", false);
+            bool includeStatus = args.GetBool("includeStatus", true);
+            bool includeBuiltin = args.GetBool("includeBuiltin", false);
+
+            if (singleControl == null && (multiControls == null || multiControls.Count == 0))
+                throw new BridgeException("INVALID_PARAMS", "Provide 'control' or 'controls' array to read.");
+
+            var win = PluginUiAutomation.EnsurePluginWindow(
+                ctx,
+                windowKey,
+                ensureOpen: ensureOpen,
+                focus: false,
+                timeoutMs: args.GetInt("timeoutMs", 6000),
+                includeBuiltin: includeBuiltin,
+                out _,
+                out _);
+
+            return ctx.RunOnUi(() =>
+            {
+                if (singleControl != null && (multiControls == null || multiControls.Count == 0))
+                {
+                    var ce = PluginUiAutomation.ResolveControl(win.Form, singleControl, includeHidden: true);
+                    var desc = PluginUiAutomation.DescribeControl(ce, compact: false);
+                    var res = new Dictionary<string, object>
+                    {
+                        ["window"] = PluginUiAutomation.DescribeOpenWindow(win, includeStatus: includeStatus),
+                        ["control"] = desc
+                    };
+                    if (desc.TryGetValue("value", out object v))
+                        res["value"] = v;
+                    return res;
+                }
+
+                var values = new List<Dictionary<string, object>>();
+                if (singleControl != null)
+                {
+                    var ce = PluginUiAutomation.ResolveControl(win.Form, singleControl, includeHidden: true);
+                    values.Add(PluginUiAutomation.DescribeControl(ce, compact: false));
+                }
+                if (multiControls != null)
+                {
+                    for (int i = 0; i < multiControls.Count; i++)
+                    {
+                        try
+                        {
+                            var ce = PluginUiAutomation.ResolveControl(win.Form, multiControls[i], includeHidden: true);
+                            values.Add(PluginUiAutomation.DescribeControl(ce, compact: false));
+                        }
+                        catch (Exception ex)
+                        {
+                            values.Add(new Dictionary<string, object>
+                            {
+                                ["selector"] = multiControls[i],
+                                ["error"] = ex.Message
+                            });
+                        }
+                    }
+                }
+
+                return new Dictionary<string, object>
+                {
+                    ["window"] = PluginUiAutomation.DescribeOpenWindow(win, includeStatus: includeStatus),
+                    ["count"] = values.Count,
+                    ["controls"] = values
+                };
+            });
+        }
+
+        private object HandleSetValue(BridgeContext ctx, JsonArgs args)
+        {
+            object windowKey = args.GetRaw("window") ?? args.GetRaw("target");
+            object controlSel = args.GetRaw("control");
+            var batchValues = args.GetDict("values");
+            bool ensureOpen = args.GetBool("ensureOpen", false);
+            bool activateTab = args.GetBool("activateTab", true);
+            bool clamp = args.GetBool("clamp", false);
+            bool forceDisabled = args.GetBool("forceDisabled", false);
+            bool verify = args.GetBool("verify", true);
+            bool includeBuiltin = args.GetBool("includeBuiltin", false);
+
+            if (controlSel == null && (batchValues == null || batchValues.Count == 0))
+                throw new BridgeException("INVALID_PARAMS", "Provide 'control' (+ 'value'/'checked'/'selectedIndex'/'selectedText') or 'values' map.");
+
+            var win = PluginUiAutomation.EnsurePluginWindow(
+                ctx,
+                windowKey,
+                ensureOpen: ensureOpen,
+                focus: false,
+                timeoutMs: args.GetInt("timeoutMs", 6000),
+                includeBuiltin: includeBuiltin,
+                out bool alreadyOpen,
+                out _);
+
+            return ctx.RunOnUi(() =>
+            {
+                if (controlSel != null && (batchValues == null || batchValues.Count == 0))
+                {
+                    var ce = PluginUiAutomation.ResolveControl(win.Form, controlSel, includeHidden: true);
+                    var setRes = PluginUiAutomation.SetControlValue(ce, args, activateTab, clamp, forceDisabled, verify);
+                    setRes["alreadyOpen"] = alreadyOpen;
+                    setRes["window"] = PluginUiAutomation.DescribeOpenWindow(win, includeStatus: true);
+                    return setRes;
+                }
+
+                var results = new List<Dictionary<string, object>>();
+                bool allVerified = true;
+
+                if (controlSel != null)
+                {
+                    var ce = PluginUiAutomation.ResolveControl(win.Form, controlSel, includeHidden: true);
+                    var sr = PluginUiAutomation.SetControlValue(ce, args, activateTab, clamp, forceDisabled, verify);
+                    if (sr.TryGetValue("verified", out object vo) && vo is bool vb && !vb) allVerified = false;
+                    results.Add(sr);
+                }
+                if (batchValues != null)
+                {
+                    foreach (var kv in batchValues)
+                    {
+                        var ce = PluginUiAutomation.ResolveControl(win.Form, kv.Key, includeHidden: true);
+                        var vd = kv.Value is IDictionary<string, object> subDict
+                            ? new Dictionary<string, object>(subDict)
+                            : new Dictionary<string, object> { ["value"] = kv.Value };
+                        var sr = PluginUiAutomation.SetControlValue(ce, new JsonArgs(vd), activateTab, clamp, forceDisabled, verify);
+                        if (sr.TryGetValue("verified", out object vo) && vo is bool vb && !vb) allVerified = false;
+                        results.Add(sr);
+                    }
+                }
+
+                return new Dictionary<string, object>
+                {
+                    ["alreadyOpen"] = alreadyOpen,
+                    ["window"] = PluginUiAutomation.DescribeOpenWindow(win, includeStatus: true),
+                    ["count"] = results.Count,
+                    ["verified"] = allVerified,
+                    ["results"] = results
+                };
+            }, Math.Max(args.GetInt("timeoutMs", 15000), 15000));
+        }
+
+        private object HandleClick(BridgeContext ctx, JsonArgs args)
+        {
+            object windowKey = args.GetRaw("window") ?? args.GetRaw("target");
+            object controlSel = args.GetRaw("control");
+            if (controlSel == null)
+                throw new BridgeException("INVALID_PARAMS", "Missing required parameter 'control' for plugin.click.");
+
+            bool ensureOpen = args.GetBool("ensureOpen", false);
+            bool activateTab = args.GetBool("activateTab", true);
+            bool isAsync = args.GetBool("async", false);
+            bool invalidateModel = args.GetBool("invalidateModel", true);
+            bool includeBuiltin = args.GetBool("includeBuiltin", false);
+            string[] readBack = args.GetStringArray("readBack");
+            int timeoutMs = Math.Max(1000, args.GetInt("timeoutMs", 15000));
+
+            var win = PluginUiAutomation.EnsurePluginWindow(
+                ctx,
+                windowKey,
+                ensureOpen: ensureOpen,
+                focus: false,
+                timeoutMs: timeoutMs,
+                includeBuiltin: includeBuiltin,
+                out bool alreadyOpen,
+                out _);
+
+            return ctx.RunOnUi(() =>
+            {
+                var ce = PluginUiAutomation.ResolveControl(win.Form, controlSel, includeHidden: true);
+                var res = PluginUiAutomation.ClickControl(ctx, win.Form, ce, activateTab, isAsync, readBack, invalidateModel, timeoutMs);
+                res["alreadyOpen"] = alreadyOpen;
+                return res;
+            }, timeoutMs);
+        }
+
+        private object HandleUiInteract(BridgeContext ctx, JsonArgs args)
+        {
+            return PluginUiAutomation.ExecuteInteract(ctx, args);
+        }
+
+        private object HandlePresetSave(BridgeContext ctx, JsonArgs args)
+        {
+            object windowKey = args.GetRaw("window") ?? args.GetRaw("target");
+            string name = args.GetString("name");
+            string part = args.GetString("part");
+            string description = args.GetString("description", "");
+            string path = args.GetString("path");
+            bool ensureOpen = args.GetBool("ensureOpen", false);
+            bool skipModelSpecific = args.GetBool("skipModelSpecific", false);
+            string[] includeControls = args.GetStringArray("includeControls");
+            string[] excludeControls = args.GetStringArray("excludeControls");
+
+            if (string.IsNullOrWhiteSpace(name) && string.IsNullOrWhiteSpace(part))
+                throw new BridgeException("INVALID_PARAMS", "Provide 'name' or 'part' when saving a plugin preset.");
+
+            var win = PluginUiAutomation.EnsurePluginWindow(
+                ctx,
+                windowKey,
+                ensureOpen: ensureOpen,
+                focus: false,
+                timeoutMs: args.GetInt("timeoutMs", 6000),
+                includeBuiltin: false,
+                out _,
+                out _);
+
+            return ctx.RunOnUi(() =>
+                PluginUiAutomation.SavePreset(win, name, part, description, path, includeControls, excludeControls, skipModelSpecific));
+        }
+
+        private object HandlePresetLoad(BridgeContext ctx, JsonArgs args)
+        {
+            object windowKey = args.GetRaw("window") ?? args.GetRaw("target");
+            string name = args.GetString("name");
+            string part = args.GetString("part");
+            string path = args.GetString("path");
+            bool ensureOpen = args.GetBool("ensureOpen", true);
+            bool skipModelSpecific = args.GetBool("skipModelSpecific", true);
+            string[] onlyControls = args.GetStringArray("onlyControls");
+            string[] excludeControls = args.GetStringArray("excludeControls");
+            int timeoutMs = Math.Max(1000, args.GetInt("timeoutMs", 8000));
+
+            if (string.IsNullOrWhiteSpace(name) && string.IsNullOrWhiteSpace(part) && string.IsNullOrWhiteSpace(path))
+                throw new BridgeException("INVALID_PARAMS", "Provide 'name', 'part', or 'path' to load a plugin preset.");
+
+            return PluginUiAutomation.LoadPreset(
+                ctx,
+                windowKey,
+                name,
+                part,
+                path,
+                ensureOpen,
+                onlyControls,
+                excludeControls,
+                skipModelSpecific,
+                timeoutMs);
+        }
+
+        private object HandlePresets(BridgeContext ctx, JsonArgs args)
+        {
+            string pluginFilter = args.GetString("plugin") ?? args.GetString("window") ?? args.GetString("target");
+            string partFilter = args.GetString("part");
+            return PluginUiAutomation.ListPresets(pluginFilter, partFilter);
+        }
+
+        private object HandleSurfaceControl(BridgeContext ctx, JsonArgs args)
+        {
+            return PluginUiAutomation.ExecuteSurfaceControl(ctx, args);
         }
 
         // =====================================================================

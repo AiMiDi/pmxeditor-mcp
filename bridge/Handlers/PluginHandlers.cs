@@ -39,6 +39,7 @@ namespace PmxAgentBridge.Handlers
                 case "preset_load": return HandlePresetLoad(ctx, args);
                 case "presets": return HandlePresets(ctx, args);
                 case "surface_control": return HandleSurfaceControl(ctx, args);
+                case "dialog": return HandleDialog(ctx, args);
                 default:
                     throw new BridgeException("UNKNOWN_ACTION", "Unknown action 'plugin." + action + "'.");
             }
@@ -489,23 +490,43 @@ namespace PmxAgentBridge.Handlers
         private object HandleUiClose(BridgeContext ctx, JsonArgs args)
         {
             object windowKey = args.GetRaw("window") ?? args.GetRaw("target");
-            return ctx.RunOnUi(() =>
+            bool wasModal = false;
+            IntPtr modalHwnd = IntPtr.Zero;
+            Dictionary<string, object> info = null;
+            bool closed = false;
+
+            ctx.RunOnUi(() =>
             {
                 var win = PluginUiAutomation.FindOpenPluginWindow(ctx, windowKey, includeBuiltin: false);
                 if (win == null)
                     throw new BridgeException("PLUGIN_WINDOW_NOT_OPEN", "No open plugin window matched '" + (windowKey ?? "") + "'.");
 
-                var info = PluginUiAutomation.DescribeOpenWindow(win, includeStatus: false);
+                info = PluginUiAutomation.DescribeOpenWindow(win, includeStatus: false);
+                wasModal = win.Form.Modal;
+                if (win.Form.IsHandleCreated) modalHwnd = win.Form.Handle;
+
+                if (wasModal)
+                {
+                    if (win.Form.DialogResult == DialogResult.None)
+                        win.Form.DialogResult = DialogResult.Cancel;
+                }
                 win.Form.Close();
                 Application.DoEvents();
-                bool closed = win.Form.IsDisposed || !win.Form.Visible;
-
-                return new Dictionary<string, object>
-                {
-                    ["closed"] = closed,
-                    ["window"] = info
-                };
+                closed = win.Form.IsDisposed || !win.Form.Visible;
             });
+
+            if (wasModal && !closed && modalHwnd != IntPtr.Zero)
+            {
+                // Allow nested ShowDialog() message loop to unwind after BeginInvoke returns
+                System.Threading.Thread.Sleep(80);
+                closed = ctx.RunOnUi(() => PluginUiAutomation.FindOpenPluginWindow(ctx, "0x" + modalHwnd.ToInt64().ToString("X"), includeBuiltin: false) == null, 3000);
+            }
+
+            return new Dictionary<string, object>
+            {
+                ["closed"] = closed,
+                ["window"] = info
+            };
         }
 
         private object HandleControls(BridgeContext ctx, JsonArgs args)
@@ -803,6 +824,12 @@ namespace PmxAgentBridge.Handlers
         private object HandleSurfaceControl(BridgeContext ctx, JsonArgs args)
         {
             return PluginUiAutomation.ExecuteSurfaceControl(ctx, args);
+        }
+
+        private object HandleDialog(BridgeContext ctx, JsonArgs args)
+        {
+            // Intentionally runs off the UI thread so modal MessageBox dialogs blocking PE can still be inspected & dismissed
+            return PluginUiAutomation.HandleNativeDialog(args);
         }
 
         // =====================================================================

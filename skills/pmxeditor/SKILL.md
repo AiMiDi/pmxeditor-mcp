@@ -15,7 +15,7 @@ Use this skill whenever the user wants to inspect, diagnose, visualize, batch-ed
 
 ---
 
-## Core Tool Surface (8 Folded MCP Tools, 199 Ops across 19 Domains)
+## Core Tool Surface (8 Folded MCP Tools, 200 Ops across 19 Domains)
 
 | MCP Tool | CLI Equivalent | Purpose |
 |---|---|---|

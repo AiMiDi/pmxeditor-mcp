@@ -15,7 +15,7 @@ const EXPECTED_DOMAINS: Record<string, string[]> = {
     "list", "search", "info", "run", "import_ext", "export_ext", "check",
     "gui_list", "ui_windows", "ui_open", "ui_close",
     "controls", "get_value", "set_value", "click", "ui_interact",
-    "preset_save", "preset_load", "presets", "surface_control",
+    "preset_save", "preset_load", "presets", "surface_control", "dialog",
   ],
   query: ["snapshot", "bone_tree", "materials", "morphs", "display_frames", "physics", "search", "bounds", "weights", "morph_impact", "physics_graph", "assets", "diagnostics"],
   vertex: ["list", "get", "create", "update", "delete", "get_weights", "set_weights", "normalize_weights", "normalize_sdef", "repair_normals", "merge_near", "split_shared"],
@@ -60,7 +60,7 @@ test("catalog progressive disclosure: domain filter, keyword search, tag filter,
   assert.ok(weightHits.some((o) => o.operation === "query.weights"));
 
   const pluginOps = defaultCatalog.listOperations({ tag: "plugin" });
-  assert.equal(pluginOps.length, 20);
+  assert.equal(pluginOps.length, 21);
 
   const help = defaultCatalog.getHelp(["bone.create", "view.capture", "does.not_exist"]);
   assert.equal(help.operations.length, 2);

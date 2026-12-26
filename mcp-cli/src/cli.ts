@@ -359,7 +359,7 @@ function printUsage(): string {
     "  pe query <kind> [flags] [--file <path.pmx>]",
     "  pe view capture [--target pmxview|transformview|subview|mainform|window] [--preset front|...] [--out shot.png]",
     "  pe view multiview [--angles front,back,left,right] [--out sheet.png]",
-    "  pe plugin list|search|info|run|import|export|check|gui_list|ui_windows|ui_open|ui_close|controls|get_value|set_value|click|ui_interact|preset_save|preset_load|presets|surface_control [...]",
+    "  pe plugin list|search|info|run|import|export|check|gui_list|ui_windows|ui_open|ui_close|controls|get_value|set_value|click|ui_interact|preset_save|preset_load|presets|surface_control|dialog [...]",
     "  pe batch <file.json | --json '[...]'> [--atomic-undo]",
     "  pe <domain> <action> [--param value ...] [--json '{...}'] [--limit 50] [--offset 0] [--fields a,b]",
     "  pe mcp",
@@ -733,6 +733,7 @@ export async function runCli(
         presets: "presets",
         surface_control: "surface_control",
         "surface-control": "surface_control",
+        dialog: "dialog",
       };
       const action = actionMap[rawSub];
       if (!action) {

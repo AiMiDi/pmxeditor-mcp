@@ -55,7 +55,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "pe_catalog",
-    description: "Browse 19 PE domains (~198 ops). Omit args for domains; filter by domain/search/tag.",
+    description: "Browse 19 PE domains (200 ops). Omit args for domains; filter by domain/search/tag.",
     inputSchema: {
       type: "object",
       properties: {
@@ -240,6 +240,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
             "preset_load",
             "presets",
             "surface_control",
+            "dialog",
           ],
         },
         target: {},
@@ -715,12 +716,13 @@ export class McpToolDispatcher {
       preset_load: "preset_load",
       presets: "presets",
       surface_control: "surface_control",
+      dialog: "dialog",
     };
     const mapped = actionMap[rawAction];
     if (!mapped) {
       return errorResult(
         "INVALID_PARAMS",
-        `Invalid plugin action '${rawAction}'. Use list, search, info, run, import, export, check, gui_list, ui_windows, ui_open, ui_close, controls, get_value, set_value, click, ui_interact, preset_save, preset_load, presets, or surface_control.`
+        `Invalid plugin action '${rawAction}'. Use list, search, info, run, import, export, check, gui_list, ui_windows, ui_open, ui_close, controls, get_value, set_value, click, ui_interact, preset_save, preset_load, presets, surface_control, or dialog.`
       );
     }
 

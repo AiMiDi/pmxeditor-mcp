@@ -285,6 +285,12 @@ export const coreDomains: DomainSpec[] = [
         asyncAction: { type: "boolean", default: false, description: "Dispatch action asynchronously" },
         closeAfter: { type: "boolean", default: false, description: "Close Surface Editor window after read-back" },
       }, { mode: "pmx", readSelection: true, splitH: 6, splitC: 8 }),
+      op("plugin", "dialog", "Inspect or dismiss native Win32 MessageBox (#32770) dialogs owned by PmxEditor off the UI thread (works even when a modal popup blocks PE)", ["write", "plugin"], {
+        title: { type: "string", description: "Optional dialog title substring filter" },
+        click: { type: "string", description: "Button label or alias to click ('ok', 'cancel', 'yes', 'no', '确定', 'はい', or controlId)" },
+        close: { type: "boolean", default: false, description: "Send WM_CLOSE to the first matching dialog" },
+        waitMs: { type: "integer", default: 0, description: "Optional wait up to N ms (0..10000) for a dialog to appear" },
+      }, { click: "ok", waitMs: 1000 }),
     ],
   },
 ];

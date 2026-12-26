@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -380,7 +381,8 @@ namespace PmxAgentBridge.Core
                 AssemblyFileHints = new[] { "BoneSplitter.dll" },
                 ClassNameHints = new[] { "BoneSplitterPlugin." },
                 MenuTextHints = new[] { "ボーン分割" },
-                FormTypeHints = new[] { "BoneSplitterPlugin.InputForm" }
+                FormTypeHints = new[] { "BoneSplitterPlugin.InputForm" },
+                KeyControls = new[] { "numSplit", "chkEnableIK", "chkEnablePhysics", "chkAlignRotation", "numGroup", "txtParentBody", "numStartMass", "numEndMass", "numStartPosDamp", "numEndPosDamp", "numStartRotDamp", "numEndRotDamp" }
             },
             new PluginAdapterDef
             {
@@ -391,18 +393,20 @@ namespace PmxAgentBridge.Core
                 AssemblyFileHints = new[] { "SemiCircleBonePlugin.dll" },
                 ClassNameHints = new[] { "SemiCircleBonePlugin." },
                 MenuTextHints = new[] { "ボーン半円配置" },
-                FormTypeHints = new[] { "SemiCircleBonePlugin.PluginForm" }
+                FormTypeHints = new[] { "SemiCircleBonePlugin.PluginForm" },
+                KeyControls = new[] { "numCount", "numRadius", "numYOffset", "numStartAngle", "numEndAngle", "numChildLength", "txtBoneName", "chkHideChild" }
             },
             new PluginAdapterDef
             {
                 Id = "kigi_ik_skirt",
                 DisplayName = "IK制御スカート組み込み (KigiIKSkirt)",
                 Category = "rigging",
-                Summary = "骨骼 IK 跟随腿部运动的裙摆自动装配插件",
+                Summary = "骨骼 IK 跟随腿部运动的裙摆自动装配插件（多步向导窗体）",
                 AssemblyFileHints = new[] { "IKSkirtRigPlugin.dll" },
                 ClassNameHints = new[] { "IKSkirtRigPlugin." },
                 MenuTextHints = new[] { "IK制御スカート" },
-                FormTypeHints = new[] { "IKSkirtRigPlugin.SetupDialog", "IKSkirtRigPlugin.GenDialog", "IKSkirtRigPlugin.ModeChoiceDialog" }
+                FormTypeHints = new[] { "IKSkirtRigPlugin.ModeChoiceDialog", "IKSkirtRigPlugin.SetupDialog", "IKSkirtRigPlugin.GenDialog", "IKSkirtRigPlugin.BonePickerDialog", "IKSkirtRigPlugin.SelectionWaitForm", "IKSkirtRigPlugin.UninstallDialog" },
+                KeyControls = new[] { "listColumns", "numIkLoop", "numDamp", "numLimitDeg", "numDepth", "chkDepthAuto", "chkMultiSeg", "numPairs", "numRows", "cmbNaming", "txtPrefix" }
             },
             new PluginAdapterDef
             {
@@ -413,7 +417,8 @@ namespace PmxAgentBridge.Core
                 AssemblyFileHints = new[] { "loopcut.dll" },
                 ClassNameHints = new[] { "loopcut." },
                 MenuTextHints = new[] { "loopcut" },
-                FormTypeHints = new[] { "loopcut.CtrlForm" }
+                FormTypeHints = new[] { "loopcut.CtrlForm" },
+                KeyControls = new[] { "ButtonSelectFace", "ButtonSelectVertexAB", "TrackBarRatioVA", "TextRatioVA", "TrackBarRatioWA", "TextRatioWA", "CheckSyncRatioVW", "ButtonLoopCut" }
             },
             new PluginAdapterDef
             {
@@ -424,7 +429,8 @@ namespace PmxAgentBridge.Core
                 AssemblyFileHints = new[] { "PhysicsChainAdjuster.dll" },
                 ClassNameHints = new[] { "PhysicsChainAdjuster." },
                 MenuTextHints = new[] { "物理チェーン自動調整" },
-                FormTypeHints = new[] { "PhysicsChainAdjuster.SettingDialog" }
+                FormTypeHints = new[] { "PhysicsChainAdjuster.SettingDialog" },
+                KeyControls = new[] { "_massStart", "_massEnd", "_springStart", "_springEnd", "_springAxisScaleX", "_springAxisScaleY", "_springAxisScaleZ", "_rbLinear", "_rbLog" }
             },
             new PluginAdapterDef
             {
@@ -435,18 +441,44 @@ namespace PmxAgentBridge.Core
                 AssemblyFileHints = new[] { "WPlugins.MorphScale.dll" },
                 ClassNameHints = new[] { "WPlugins.MorphScale." },
                 MenuTextHints = new[] { "Morph Scale" },
-                FormTypeHints = new[] { "WPlugins.MorphScale.MorphScaleForm" }
+                FormTypeHints = new[] { "WPlugins.MorphScale.MorphScaleForm" },
+                KeyControls = new[] { "morphList", "scaleX", "scaleY", "scaleZ", "uniformCheck", "createNewCheck", "refreshButton", "applyButton" },
+                ModelSpecificControls = new[] { "morphList" }
             },
             new PluginAdapterDef
             {
                 Id = "wplugins_selection_storage",
                 DisplayName = "Selection Storage (WPlugins)",
                 Category = "utility",
-                Summary = "保存与恢复顶点/面选区集合",
+                Summary = "保存与恢复顶点/面选区集合（含 TrimForm 子窗体）",
                 AssemblyFileHints = new[] { "WPlugins.SelectionStorage.dll" },
                 ClassNameHints = new[] { "WPlugins.SelectionStorage." },
                 MenuTextHints = new[] { "Selection Storage" },
-                FormTypeHints = new[] { "WPlugins.SelectionStorage.SelectionStorageForm" }
+                FormTypeHints = new[] { "WPlugins.SelectionStorage.SelectionStorageForm", "WPlugins.SelectionStorage.TrimForm" },
+                KeyControls = new[] { "storedList", "nameText", "storeCurrentButton", "restoreButton", "renameButton", "deleteButton" },
+                ModelSpecificControls = new[] { "storedList" }
+            },
+            new PluginAdapterDef
+            {
+                Id = "wplugins_obj_export",
+                DisplayName = "WPlugins OBJ Export",
+                Category = "io",
+                Summary = "WPlugins OBJ 导出选项对话框",
+                AssemblyFileHints = new[] { "WPlugins.ObjExport.dll" },
+                ClassNameHints = new[] { "WPlugins.ObjExport." },
+                FormTypeHints = new[] { "WPlugins.ObjExport.ObjExportForm" },
+                KeyControls = new[] { "scaleXNumber", "scaleYNumber", "scaleZNumber", "flipFacesCheck", "swapAxesCheck", "exportButton", "cancelButton" }
+            },
+            new PluginAdapterDef
+            {
+                Id = "wplugins_obj_import",
+                DisplayName = "WPlugins OBJ Import",
+                Category = "io",
+                Summary = "WPlugins OBJ 导入选项对话框",
+                AssemblyFileHints = new[] { "WPlugins.ObjImport.dll" },
+                ClassNameHints = new[] { "WPlugins.ObjImport." },
+                FormTypeHints = new[] { "WPlugins.ObjImport.ObjImportForm" },
+                KeyControls = new[] { "metricRadio", "imperialRadio", "scaleXNumber", "scaleYNumber", "scaleZNumber", "boneActionSelect" }
             }
         };
 
@@ -1018,24 +1050,40 @@ namespace PmxAgentBridge.Core
                 }
             }
 
-            // 2. Adapter ID match
-            for (int i = 0; i < open.Count; i++)
+            // 2. Adapter ID match (prefer newest visible/enabled modal or top-most wizard child form)
+            OpenPluginWindow adapterFallback = null;
+            for (int i = open.Count - 1; i >= 0; i--)
             {
                 if (open[i].Adapter != null &&
                     string.Equals(open[i].Adapter.Id, key, StringComparison.OrdinalIgnoreCase))
-                    return open[i];
+                {
+                    if (open[i].Form.Visible && open[i].Form.Enabled)
+                        return open[i];
+                    if (adapterFallback == null)
+                        adapterFallback = open[i];
+                }
             }
+            if (adapterFallback != null)
+                return adapterFallback;
 
-            // 3. Plugin composite ID match
-            for (int i = 0; i < open.Count; i++)
+            // 3. Plugin composite ID match (prefer newest visible/enabled window)
+            OpenPluginWindow pluginFallback = null;
+            for (int i = open.Count - 1; i >= 0; i--)
             {
                 if (open[i].Plugin != null &&
                     string.Equals(open[i].Plugin.Id, key, StringComparison.OrdinalIgnoreCase))
-                    return open[i];
+                {
+                    if (open[i].Form.Visible && open[i].Form.Enabled)
+                        return open[i];
+                    if (pluginFallback == null)
+                        pluginFallback = open[i];
+                }
             }
+            if (pluginFallback != null)
+                return pluginFallback;
 
-            // 4. Exact match on Form.Name, TypeName, Title, or plugin menu text
-            for (int i = 0; i < open.Count; i++)
+            // 4. Exact match on Form.Name, TypeName, Title, or plugin menu text (newest first)
+            for (int i = open.Count - 1; i >= 0; i--)
             {
                 var w = open[i];
                 if (string.Equals(w.Form.Name, key, StringComparison.OrdinalIgnoreCase) ||
@@ -1046,8 +1094,8 @@ namespace PmxAgentBridge.Core
                     return w;
             }
 
-            // 5. Substring match on Title, TypeName, plugin menu/path
-            for (int i = 0; i < open.Count; i++)
+            // 5. Substring match on Title, TypeName, plugin menu/path (newest first)
+            for (int i = open.Count - 1; i >= 0; i--)
             {
                 var w = open[i];
                 if (w.Title.IndexOf(key, StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -1155,6 +1203,11 @@ namespace PmxAgentBridge.Core
 
             launchedPlugin = toLaunch;
 
+            var beforeNativeDialogs = new HashSet<long>();
+            var existingDlgs = EnumerateProcessDialogs(null);
+            for (int i = 0; i < existingDlgs.Count; i++)
+                beforeNativeDialogs.Add(existingDlgs[i].Handle.ToInt64());
+
             // Launch asynchronously on UI thread so modal ShowDialog() plugins do not deadlock the caller
             ctx.BeginOnUi(() =>
             {
@@ -1170,6 +1223,28 @@ namespace PmxAgentBridge.Core
             while (Environment.TickCount < deadline)
             {
                 Thread.Sleep(60);
+
+                // Early-detect native Win32 MessageBox (#32770) spawned by the plugin so caller doesn't wait for timeout
+                var nowDlgs = EnumerateProcessDialogs(null);
+                var newDlgs = new List<Dictionary<string, object>>();
+                for (int i = 0; i < nowDlgs.Count; i++)
+                {
+                    if (!beforeNativeDialogs.Contains(nowDlgs[i].Handle.ToInt64()))
+                        newDlgs.Add(DescribeNativeDialog(nowDlgs[i]));
+                }
+                if (newDlgs.Count > 0)
+                {
+                    throw new BridgeException(
+                        "PLUGIN_DIALOG_OPENED",
+                        "Launched plugin '" + toLaunch.CleanMenuText + "' (" + toLaunch.Id + "), which opened a native MessageBox dialog instead of a WinForms window. Use plugin.dialog to inspect or click a button.",
+                        new Dictionary<string, object>
+                        {
+                            ["pluginId"] = toLaunch.Id,
+                            ["pluginMenuText"] = toLaunch.CleanMenuText,
+                            ["dialogs"] = newDlgs
+                        });
+                }
+
                 OpenPluginWindow candidate = null;
                 try
                 {
@@ -1724,6 +1799,7 @@ namespace PmxAgentBridge.Core
             string wantText = null;
             string wantType = null;
             string wantContainer = null;
+            string wantDialogResult = null;
             int? wantIndex = null;
 
             if (selectorObj is IDictionary<string, object> dict)
@@ -1734,6 +1810,7 @@ namespace PmxAgentBridge.Core
                 wantText = sa.GetString("text") ?? sa.GetString("label");
                 wantType = sa.GetString("type") ?? sa.GetString("kind");
                 wantContainer = sa.GetString("container") ?? sa.GetString("parent") ?? sa.GetString("group") ?? sa.GetString("tab");
+                wantDialogResult = sa.GetString("dialogResult");
                 wantIndex = sa.GetNullableInt("index");
                 rawKey = wantPath ?? wantName ?? wantText;
             }
@@ -1742,7 +1819,7 @@ namespace PmxAgentBridge.Core
                 rawKey = selectorObj.ToString().Trim();
             }
 
-            if (string.IsNullOrWhiteSpace(rawKey) && string.IsNullOrWhiteSpace(wantType))
+            if (string.IsNullOrWhiteSpace(rawKey) && string.IsNullOrWhiteSpace(wantType) && string.IsNullOrWhiteSpace(wantDialogResult))
                 throw new BridgeException("INVALID_PARAMS", "Control selector cannot be empty.");
 
             var all = EnumerateControls(
@@ -1779,8 +1856,20 @@ namespace PmxAgentBridge.Core
 
             var matches = new List<ControlEntry>();
 
+            // Priority 0: Explicit dialogResult match on Button controls (e.g. { dialogResult: "OK" })
+            if (!string.IsNullOrWhiteSpace(wantDialogResult))
+            {
+                string dr = wantDialogResult.Trim();
+                for (int i = 0; i < pool.Count; i++)
+                {
+                    if (pool[i].Control is Button btn &&
+                        string.Equals(btn.DialogResult.ToString(), dr, StringComparison.OrdinalIgnoreCase))
+                        matches.Add(pool[i]);
+                }
+            }
+
             // Priority 1: Exact semanticPath or fullPath
-            if (!string.IsNullOrWhiteSpace(wantPath) || (!string.IsNullOrWhiteSpace(rawKey) && (rawKey.Contains("/") || rawKey.Contains(":") || rawKey.Contains("#"))))
+            if (matches.Count == 0 && (!string.IsNullOrWhiteSpace(wantPath) || (!string.IsNullOrWhiteSpace(rawKey) && (rawKey.Contains("/") || rawKey.Contains(":") || rawKey.Contains("#")))))
             {
                 string p = (wantPath ?? rawKey).Trim();
                 for (int i = 0; i < pool.Count; i++)
@@ -1993,6 +2082,8 @@ namespace PmxAgentBridge.Core
             else if (c is ButtonBase btn)
             {
                 d["text"] = MetaFileModelHandlers.CleanMenuText(btn.Text);
+                if (btn is Button stdBtn && stdBtn.DialogResult != DialogResult.None)
+                    d["dialogResult"] = stdBtn.DialogResult.ToString();
             }
             else if (c is ComboBox cmb)
             {
@@ -2104,14 +2195,62 @@ namespace PmxAgentBridge.Core
             {
                 d["itemCount"] = lv.Items.Count;
                 d["checkBoxes"] = lv.CheckBoxes;
+                if (lv.Columns.Count > 0)
+                {
+                    var cols = new List<string>(lv.Columns.Count);
+                    for (int i = 0; i < lv.Columns.Count; i++)
+                        cols.Add(lv.Columns[i].Text ?? "");
+                    d["columns"] = cols;
+                }
                 var sel = new List<int>();
-                for (int i = 0; i < lv.SelectedIndices.Count; i++) sel.Add(lv.SelectedIndices[i]);
+                var selTexts = new List<string>();
+                for (int i = 0; i < lv.SelectedIndices.Count; i++)
+                {
+                    int idx = lv.SelectedIndices[i];
+                    sel.Add(idx);
+                    if (idx >= 0 && idx < lv.Items.Count)
+                        selTexts.Add(lv.Items[idx].Text ?? "");
+                }
                 d["selectedIndices"] = sel;
+                d["selectedTexts"] = selTexts;
                 if (lv.CheckBoxes)
                 {
                     var chk = new List<int>();
-                    for (int i = 0; i < lv.CheckedIndices.Count; i++) chk.Add(lv.CheckedIndices[i]);
+                    var chkTexts = new List<string>();
+                    for (int i = 0; i < lv.CheckedIndices.Count; i++)
+                    {
+                        int idx = lv.CheckedIndices[i];
+                        chk.Add(idx);
+                        if (idx >= 0 && idx < lv.Items.Count)
+                            chkTexts.Add(lv.Items[idx].Text ?? "");
+                    }
                     d["checkedIndices"] = chk;
+                    d["checkedTexts"] = chkTexts;
+                }
+                if (!compact)
+                {
+                    int cap = Math.Min(lv.Items.Count, 50);
+                    var items = new List<Dictionary<string, object>>(cap);
+                    for (int i = 0; i < cap; i++)
+                    {
+                        var it = lv.Items[i];
+                        var row = new Dictionary<string, object>
+                        {
+                            ["index"] = i,
+                            ["text"] = it.Text ?? "",
+                            ["selected"] = it.Selected
+                        };
+                        if (lv.CheckBoxes) row["checked"] = it.Checked;
+                        if (it.SubItems.Count > 1)
+                        {
+                            var subs = new List<string>(it.SubItems.Count);
+                            for (int s = 0; s < it.SubItems.Count; s++)
+                                subs.Add(it.SubItems[s].Text ?? "");
+                            row["subItems"] = subs;
+                        }
+                        items.Add(row);
+                    }
+                    d["items"] = items;
                 }
                 d["value"] = sel;
             }
@@ -2674,18 +2813,105 @@ namespace PmxAgentBridge.Core
 
         private static void ApplyListView(ListView lv, JsonArgs args, object rawVal)
         {
-            int[] sel = args.GetIntArray("selectedIndices") ?? (rawVal != null ? new JsonArgs(new Dictionary<string, object> { ["v"] = rawVal }).GetIntArray("v") : null);
-            if (sel != null)
+            var selSet = ResolveListViewTargetSet(lv, args.Has("selectedIndices") ? args.GetRaw("selectedIndices") : null, args.GetStringArray("selectedTexts"), rawVal);
+            if (selSet != null)
             {
-                var set = new HashSet<int>(sel);
                 for (int i = 0; i < lv.Items.Count; i++)
-                    lv.Items[i].Selected = set.Contains(i);
+                    lv.Items[i].Selected = selSet.Contains(i);
             }
-            if (lv.CheckBoxes && args.Has("checkedIndices"))
+            if (lv.CheckBoxes && (args.Has("checkedIndices") || args.Has("checkedTexts")))
             {
-                var cset = new HashSet<int>(args.GetIntArray("checkedIndices") ?? new int[0]);
+                var cset = ResolveListViewTargetSet(lv, args.Has("checkedIndices") ? args.GetRaw("checkedIndices") : null, args.GetStringArray("checkedTexts"), null) ?? new HashSet<int>();
                 for (int i = 0; i < lv.Items.Count; i++)
                     lv.Items[i].Checked = cset.Contains(i);
+            }
+        }
+
+        private static HashSet<int> ResolveListViewTargetSet(ListView lv, object rawIndices, string[] texts, object fallbackVal)
+        {
+            var set = new HashSet<int>();
+            bool touched = false;
+
+            object src = rawIndices ?? (texts == null ? fallbackVal : null);
+            if (src is string sv)
+            {
+                touched = true;
+                string low = sv.Trim().ToLowerInvariant();
+                if (low == "all")
+                {
+                    for (int i = 0; i < lv.Items.Count; i++) set.Add(i);
+                }
+                else if (low != "none" && low != "clear")
+                {
+                    MatchListViewText(lv, sv.Trim(), set);
+                }
+            }
+            else if (src is IEnumerable en && !(src is string) && !(src is IDictionary))
+            {
+                touched = true;
+                foreach (var item in en)
+                {
+                    if (item == null) continue;
+                    if (!(item is string) && JsonCodec.TryToInt(item, out int idx))
+                    {
+                        if (idx >= 0 && idx < lv.Items.Count) set.Add(idx);
+                    }
+                    else
+                    {
+                        string s = item.ToString().Trim();
+                        if (int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int strIdx) && strIdx >= 0 && strIdx < lv.Items.Count)
+                            set.Add(strIdx);
+                        else
+                            MatchListViewText(lv, s, set);
+                    }
+                }
+            }
+            else if (src != null && JsonCodec.TryToInt(src, out int singleIdx))
+            {
+                touched = true;
+                if (singleIdx >= 0 && singleIdx < lv.Items.Count) set.Add(singleIdx);
+            }
+
+            if (texts != null)
+            {
+                touched = true;
+                for (int i = 0; i < texts.Length; i++)
+                    MatchListViewText(lv, texts[i], set);
+            }
+
+            return touched ? set : null;
+        }
+
+        private static void MatchListViewText(ListView lv, string query, HashSet<int> set)
+        {
+            if (string.IsNullOrWhiteSpace(query)) return;
+            string q = query.Trim();
+            bool exactHit = false;
+            for (int i = 0; i < lv.Items.Count; i++)
+            {
+                if (string.Equals(lv.Items[i].Text, q, StringComparison.OrdinalIgnoreCase))
+                {
+                    set.Add(i);
+                    exactHit = true;
+                }
+            }
+            if (exactHit) return;
+            for (int i = 0; i < lv.Items.Count; i++)
+            {
+                var it = lv.Items[i];
+                if ((it.Text ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    set.Add(i);
+                    continue;
+                }
+                for (int s = 1; s < it.SubItems.Count; s++)
+                {
+                    if ((it.SubItems[s].Text ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        set.Add(i);
+                        break;
+                    }
+                }
             }
         }
 
@@ -4035,6 +4261,260 @@ namespace PmxAgentBridge.Core
                 }
                 return result;
             }, 15000);
+        }
+
+        // =====================================================================
+        // Native Win32 Dialog / MessageBox (#32770) Inspection & Dismissal
+        // Runs on HTTP worker thread (does NOT block on UI thread when a modal
+        // MessageBox is halting PmxEditor's UI message pump!)
+        // =====================================================================
+
+        private const uint BM_CLICK = 0x00F5;
+        private const uint WM_CLOSE = 0x0010;
+
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
+        [DllImport("user32.dll")]
+        private static extern int GetDlgCtrlID(IntPtr hWndCtl);
+
+        [DllImport("user32.dll")]
+        private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+        private sealed class NativeDialogInfo
+        {
+            public IntPtr Handle;
+            public string Title;
+            public string Text;
+            public List<NativeButtonInfo> Buttons = new List<NativeButtonInfo>();
+        }
+
+        private sealed class NativeButtonInfo
+        {
+            public IntPtr Handle;
+            public int ControlId;
+            public string Text;
+            public string CleanText;
+        }
+
+        public static Dictionary<string, object> HandleNativeDialog(JsonArgs args)
+        {
+            string titleFilter = args.GetString("title");
+            string clickTarget = args.GetString("click");
+            bool closeDialog = args.GetBool("close", false);
+            int waitMs = Math.Max(0, Math.Min(10000, args.GetInt("waitMs", 0)));
+
+            List<NativeDialogInfo> dialogs = EnumerateProcessDialogs(titleFilter);
+            if (dialogs.Count == 0 && waitMs > 0)
+            {
+                int deadline = Environment.TickCount + waitMs;
+                while (Environment.TickCount < deadline)
+                {
+                    Thread.Sleep(50);
+                    dialogs = EnumerateProcessDialogs(titleFilter);
+                    if (dialogs.Count > 0) break;
+                }
+            }
+
+            var dialogDicts = new List<Dictionary<string, object>>(dialogs.Count);
+            for (int i = 0; i < dialogs.Count; i++)
+                dialogDicts.Add(DescribeNativeDialog(dialogs[i]));
+
+            var result = new Dictionary<string, object>
+            {
+                ["count"] = dialogDicts.Count,
+                ["dialogs"] = dialogDicts
+            };
+
+            if (string.IsNullOrWhiteSpace(clickTarget) && !closeDialog)
+                return result;
+
+            if (dialogs.Count == 0)
+            {
+                result["dismissed"] = false;
+                result["message"] = "No matching native dialog (#32770) is currently open.";
+                return result;
+            }
+
+            var targetDlg = dialogs[0];
+            if (closeDialog && string.IsNullOrWhiteSpace(clickTarget))
+            {
+                bool posted = PostMessage(targetDlg.Handle, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+                Thread.Sleep(80);
+                result["dismissed"] = posted;
+                result["closedHandle"] = "0x" + targetDlg.Handle.ToInt64().ToString("X");
+                result["dialog"] = DescribeNativeDialog(targetDlg);
+                return result;
+            }
+
+            NativeButtonInfo chosen = MatchNativeButton(targetDlg.Buttons, clickTarget);
+            if (chosen == null)
+            {
+                var avail = new List<string>(targetDlg.Buttons.Count);
+                for (int i = 0; i < targetDlg.Buttons.Count; i++)
+                    avail.Add(targetDlg.Buttons[i].CleanText + " (id=" + targetDlg.Buttons[i].ControlId + ")");
+                throw new BridgeException(
+                    "BUTTON_NOT_FOUND",
+                    "Button '" + clickTarget + "' not found in native dialog '" + targetDlg.Title + "'.",
+                    new Dictionary<string, object> { ["availableButtons"] = avail, ["dialog"] = DescribeNativeDialog(targetDlg) });
+            }
+
+            bool clicked = PostMessage(chosen.Handle, BM_CLICK, IntPtr.Zero, IntPtr.Zero);
+            Thread.Sleep(80);
+            result["dismissed"] = clicked;
+            result["clickedButton"] = chosen.CleanText;
+            result["clickedControlId"] = chosen.ControlId;
+            result["dialog"] = DescribeNativeDialog(targetDlg);
+            return result;
+        }
+
+        private static List<NativeDialogInfo> EnumerateProcessDialogs(string titleFilter)
+        {
+            uint myPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+            var dialogs = new List<NativeDialogInfo>();
+
+            EnumWindows((hWnd, lParam) =>
+            {
+                if (!IsWindowVisible(hWnd)) return true;
+                GetWindowThreadProcessId(hWnd, out uint pid);
+                if (pid != myPid) return true;
+
+                string cls = ReadWin32Class(hWnd);
+                if (!string.Equals(cls, "#32770", StringComparison.Ordinal))
+                    return true;
+
+                string title = ReadWin32Text(hWnd);
+                if (!string.IsNullOrWhiteSpace(titleFilter) &&
+                    title.IndexOf(titleFilter.Trim(), StringComparison.OrdinalIgnoreCase) < 0)
+                    return true;
+
+                var info = new NativeDialogInfo { Handle = hWnd, Title = title };
+                var textParts = new List<string>();
+
+                EnumChildWindows(hWnd, (child, cp) =>
+                {
+                    string cCls = ReadWin32Class(child);
+                    string cTxt = ReadWin32Text(child);
+                    if (string.Equals(cCls, "Button", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!string.IsNullOrWhiteSpace(cTxt))
+                        {
+                            info.Buttons.Add(new NativeButtonInfo
+                            {
+                                Handle = child,
+                                ControlId = GetDlgCtrlID(child),
+                                Text = cTxt,
+                                CleanText = MetaFileModelHandlers.CleanMenuText(cTxt)
+                            });
+                        }
+                    }
+                    else if (string.Equals(cCls, "Static", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!string.IsNullOrWhiteSpace(cTxt))
+                            textParts.Add(cTxt.Trim());
+                    }
+                    return true;
+                }, IntPtr.Zero);
+
+                info.Text = string.Join("\n", textParts);
+                dialogs.Add(info);
+                return true;
+            }, IntPtr.Zero);
+
+            return dialogs;
+        }
+
+        private static NativeButtonInfo MatchNativeButton(List<NativeButtonInfo> buttons, string selector)
+        {
+            if (buttons == null || buttons.Count == 0 || string.IsNullOrWhiteSpace(selector))
+                return null;
+
+            string s = MetaFileModelHandlers.CleanMenuText(selector);
+            string low = s.ToLowerInvariant();
+
+            // Standard Win32 dialog control IDs: IDOK=1, IDCANCEL=2, IDABORT=3, IDRETRY=4, IDIGNORE=5, IDYES=6, IDNO=7
+            int? aliasId = null;
+            if (low == "ok" || low == "确定" || low == "確認") aliasId = 1;
+            else if (low == "cancel" || low == "取消" || low == "キャンセル") aliasId = 2;
+            else if (low == "retry" || low == "重试" || low == "再試行") aliasId = 4;
+            else if (low == "yes" || low == "是" || low == "はい") aliasId = 6;
+            else if (low == "no" || low == "否" || low == "いいえ") aliasId = 7;
+
+            if (aliasId.HasValue)
+            {
+                for (int i = 0; i < buttons.Count; i++)
+                    if (buttons[i].ControlId == aliasId.Value) return buttons[i];
+            }
+
+            if (int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int numId))
+            {
+                for (int i = 0; i < buttons.Count; i++)
+                    if (buttons[i].ControlId == numId) return buttons[i];
+            }
+
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                if (string.Equals(buttons[i].CleanText, s, StringComparison.OrdinalIgnoreCase))
+                    return buttons[i];
+            }
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                if (buttons[i].CleanText.IndexOf(s, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return buttons[i];
+            }
+            return null;
+        }
+
+        private static Dictionary<string, object> DescribeNativeDialog(NativeDialogInfo dlg)
+        {
+            var btns = new List<Dictionary<string, object>>(dlg.Buttons.Count);
+            for (int i = 0; i < dlg.Buttons.Count; i++)
+            {
+                btns.Add(new Dictionary<string, object>
+                {
+                    ["text"] = dlg.Buttons[i].CleanText,
+                    ["controlId"] = dlg.Buttons[i].ControlId,
+                    ["handle"] = "0x" + dlg.Buttons[i].Handle.ToInt64().ToString("X")
+                });
+            }
+            return new Dictionary<string, object>
+            {
+                ["handle"] = "0x" + dlg.Handle.ToInt64().ToString("X"),
+                ["title"] = dlg.Title ?? "",
+                ["text"] = dlg.Text ?? "",
+                ["buttons"] = btns
+            };
+        }
+
+        private static string ReadWin32Class(IntPtr hWnd)
+        {
+            var sb = new StringBuilder(128);
+            int n = GetClassName(hWnd, sb, sb.Capacity);
+            return n > 0 ? sb.ToString(0, n) : "";
+        }
+
+        private static string ReadWin32Text(IntPtr hWnd)
+        {
+            var sb = new StringBuilder(2048);
+            int n = GetWindowText(hWnd, sb, sb.Capacity);
+            return n > 0 ? sb.ToString(0, n) : "";
         }
 
         // =====================================================================

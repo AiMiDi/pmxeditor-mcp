@@ -15,9 +15,9 @@
 `pmxeditor-mcp` 将 PmxEditor 的建模、检查与渲染能力以极低上下文开销开放给 AI 智能体和命令行工作流：
 
 - **视口画面回读与四视图**：通过 PmxEditor 内部 Direct3D9 直接回读 `PmxView`（含四分屏）、`TransformView` 与 `SubView` 画面（窗口被遮挡时也可截图），支持预设视角、按材质/骨骼自动聚焦与四视图拼图。
-- **全量操作、上下文折叠与多步编排**：覆盖 PmxEditor 19 个域共 199 项操作，对外折叠为 8 个核心 MCP 工具（工具定义总计 < 4.5 KB），支持按需拉取参数说明（`pe_catalog` -> `pe_help` -> `pe_call` / `pe_batch`）以及跨域流水线编排（原子单步 `Ctrl+Z` 撤销、`$alias.field`/`${alias.field}` 参数引用、`when` 条件执行、`continueOnError` 单步容错、`meta.wait` 等待与 `captureAfter` 自动截屏）。
+- **全量操作、上下文折叠与多步编排**：覆盖 PmxEditor 19 个域共 200 项操作，对外折叠为 8 个核心 MCP 工具（工具定义总计 < 4.5 KB），支持按需拉取参数说明（`pe_catalog` -> `pe_help` -> `pe_call` / `pe_batch`）以及跨域流水线编排（原子单步 `Ctrl+Z` 撤销、`$alias.field`/`${alias.field}` 参数引用、`when` 条件执行、`continueOnError` 单步容错、`meta.wait` 等待与 `captureAfter` 自动截屏）。
 - **四层粒度 PMX 查询（L0–L3）**：支持全局概览、骨骼树大纲、材质/表情/物理清单、条件筛选分页，以及权重反查、表情影响统计、物理连接图、贴图缺失审计和 55+ 项模型体检；内置零依赖 PMX 2.0 / 2.1 二进制解析器，无需启动 PmxEditor 即可离线查询。
-- **第三方插件控件自动化、预设与曲面专控**：自动检测当前 PE 已安装/启用的有界面插件（支持标准 WinForms 与 `MetroFramework` 控件及 30+ 常见插件适配器），支持控件枚举、读写回读确认、点击、多步交互（`controls` / `get_value` / `set_value` / `click` / `ui_interact`）、按部件保存/恢复参数预设（`preset_save` / `preset_load`）以及曲面自动设定插件专控接口（`plugin.surface_control`）。
+- **第三方插件控件自动化、预设、原生弹窗处理与曲面专控**：自动检测当前 PE 已安装/启用的有界面插件（支持标准 WinForms、`ListView` 多列项、多步向导窗体与 `MetroFramework` 控件，内置 34 个常见插件适配器），支持控件枚举、读写回读确认、点击、多步交互（`controls` / `get_value` / `set_value` / `click` / `ui_interact`）、免 UI 线程阻塞读取/点击原生 Win32 `MessageBox` 弹窗（`plugin.dialog`）、按部件保存/恢复参数预设（`preset_save` / `preset_load`）以及曲面自动设定插件专控接口（`plugin.surface_control`）。
 - **多 PE 会话协同、版本校验与原生状态栏**：支持同时运行多个 PmxEditor 窗口（`19840..19859`）并按端口、PID 或模型名称切换；`pe_status` 自动核对桥接与客户端版本一致性；`PmxForm` 主窗口底部嵌入原生状态说明栏，实时显示连接与操作状态。
 
 ## 发行版（预编译下载，免装 .NET SDK）
@@ -138,7 +138,7 @@ pe view multiview --angles front,back,left,right --out sheet.png
 | 工具 | 用途 |
 |---|---|
 | `pe_status` | 查看连接与模型状态、自动核对桥接/客户端版本一致性（`versionCheck`）、列出多个 PE 会话（`list_sessions`）或切换默认会话（`select_session`）。 |
-| `pe_catalog` | 按域、关键词或标签按需浏览全部 19 个操作域 / 199 项操作。 |
+| `pe_catalog` | 按域、关键词或标签按需浏览全部 19 个操作域 / 200 项操作。 |
 | `pe_help` | 按需拉取指定 `domain.action` 操作的参数 Schema、默认值与示例。 |
 | `pe_query` | 执行 L0–L3 实时或离线 PMX 信息查询（传入 `filePath` 即走离线解析）。 |
 | `pe_view` | Direct3D9 视口截屏、相机预设与多视角拼图，直接返回原生图像。 |
@@ -146,7 +146,7 @@ pe view multiview --angles front,back,left,right --out sheet.png
 | `pe_batch` | 多步跨域流水线编排（原子单步 `Ctrl+Z` 撤销、`$alias.field`/`${alias.field}` 引用传递、`when` 条件跳过、`continueOnError` 单步容错、`syncNow`、`meta.wait` 与 `captureAfter` 自动截图）。 |
 | `pe_plugin` | 自动检测有界面插件、操控第三方 WinForms/Metro 控件（`controls`/`get_value`/`set_value`/`click`/`ui_interact`）、按部件保存/恢复参数预设（`preset_save`/`preset_load`）、曲面插件专控（`surface_control`）及传统插件调用。 |
 
-**全部 19 个操作域（199 项操作）**：`meta` (5) · `file` (10) · `model` (11) · `ui` (8) · `view` (12) · `camera` (8) · `selection` (10) · `transform` (12) · `plugin` (20) · `query` (13) · `vertex` (12) · `face` (8) · `material` (12) · `bone` (13) · `morph` (12) · `display` (8) · `body` (9) · `joint` (8) · `softbody` (8)
+**全部 19 个操作域（200 项操作）**：`meta` (5) · `file` (10) · `model` (11) · `ui` (8) · `view` (12) · `camera` (8) · `selection` (10) · `transform` (12) · `plugin` (21) · `query` (13) · `vertex` (12) · `face` (8) · `material` (12) · `bone` (13) · `morph` (12) · `display` (8) · `body` (9) · `joint` (8) · `softbody` (8)
 
 ### 多 PE 会话切换
 

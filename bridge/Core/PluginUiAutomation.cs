@@ -3377,8 +3377,10 @@ namespace PmxAgentBridge.Core
 
                 // Step B & C: Get model and read selected vertices from PmxView
                 // Note: In PMDESurfaceEditor, btnGetModel reads BOTH the model AND the current PmxView
-                // selected vertices (updating tslblNumVertices & tslblNumSelVertices). The retry-tab
-                // btnSelVertices button is only enabled during retry/re-acquire workflows.
+                // selected vertices (updating tslblNumVertices & tslblNumSelVertices), but it also
+                // resets splitH/splitC/surfaceType/curve settings to defaults. When the window was
+                // already open and preserveSettings=true (default), snapshot & restore those settings.
+                bool preserveSettings = args.GetBool("preserveSettings", true);
                 bool wantGetModel = args.GetBool("getModel", false);
                 object rawReadSel = args.GetRaw("readSelection");
                 bool wantReadSel = false;
@@ -3396,8 +3398,22 @@ namespace PmxAgentBridge.Core
                     }
                 }
 
+                string surfaceAction = (args.GetString("action", "none") ?? "none").Trim().ToLowerInvariant();
+                if (surfaceAction == "read_selection")
+                {
+                    wantReadSel = true;
+                    surfaceAction = "none"; // handled unified below with btnSelVertices -> btnGetModel fallback
+                }
+
+                Dictionary<string, object> preservedSnapshot = null;
+                bool willClickGetModel = wantGetModel || (wantReadSel && selSource == "get_view");
+                if (alreadyOpen && preserveSettings && willClickGetModel)
+                {
+                    preservedSnapshot = CaptureSurfaceSettingsSnapshot(form);
+                }
+
                 bool clickedGetModel = false;
-                if (wantGetModel || (wantReadSel && selSource == "get_view"))
+                if (wantGetModel)
                 {
                     var btnGm = ResolveControl(form, "btnGetModel", includeHidden: true);
                     if (btnGm.Control != null && btnGm.Control.Enabled)
@@ -3406,7 +3422,7 @@ namespace PmxAgentBridge.Core
                         executedSteps.Add("click btnGetModel (reads active model & current selection)");
                         clickedGetModel = true;
                     }
-                    else if (wantGetModel)
+                    else
                     {
                         throw new BridgeException("CONTROL_DISABLED", "Button 'btnGetModel' is currently disabled.");
                     }
@@ -3424,10 +3440,27 @@ namespace PmxAgentBridge.Core
                     }
                     else if (!clickedGetModel)
                     {
-                        throw new BridgeException(
-                            "CONTROL_DISABLED",
-                            "Both 'btnGetModel' and 'btnSelVertices' are disabled in the current editor state.");
+                        var btnGm = ResolveControl(form, "btnGetModel", includeHidden: true);
+                        if (btnGm.Control != null && btnGm.Control.Enabled)
+                        {
+                            ClickControl(ctx, form, btnGm, activateTab: true, isAsync: false, readBackControls: null, invalidateModel: false, timeoutMs: timeoutMs);
+                            executedSteps.Add("click btnGetModel (btnSelVertices disabled; fallback reads active model & current selection)");
+                            clickedGetModel = true;
+                        }
+                        else
+                        {
+                            throw new BridgeException(
+                                "CONTROL_DISABLED",
+                                "Both 'btnGetModel' and 'btnSelVertices' are disabled in the current editor state.");
+                        }
                     }
+                }
+
+                // Restore previously configured Surface Editor settings if btnGetModel reset them
+                if (clickedGetModel && preservedSnapshot != null)
+                {
+                    RestoreSurfaceSettingsSnapshot(form, preservedSnapshot);
+                    executedSteps.Add("restore preserved surface settings (splitH/splitC/surfaceType/curves/prefix)");
                 }
 
                 // Step D: Set divisions (splitH / splitC)
@@ -3513,7 +3546,6 @@ namespace PmxAgentBridge.Core
                 }
 
                 // Step H: Optional action button / menu item
-                string surfaceAction = (args.GetString("action", "none") ?? "none").Trim().ToLowerInvariant();
                 bool asyncAction = args.GetBool("asyncAction", false);
                 Dictionary<string, object> actionResult = null;
                 if (surfaceAction != "none" && !string.IsNullOrEmpty(surfaceAction))
@@ -3562,6 +3594,107 @@ namespace PmxAgentBridge.Core
                     result["actionResult"] = actionResult;
                 return result;
             }, Math.Max(timeoutMs, 15000));
+        }
+
+        private static Dictionary<string, object> CaptureSurfaceSettingsSnapshot(Form form)
+        {
+            var snap = new Dictionary<string, object>();
+            if (form == null || form.IsDisposed) return snap;
+
+            snap["mode"] = ReadBoolCtrl(form, "radioPMXModel") ? "pmx" : (ReadBoolCtrl(form, "radioPMDModel") ? "pmd" : null);
+            if (FindControlByName(form, "nudSplitH") is NumericUpDown nudH) snap["splitH"] = nudH.Value;
+            if (FindControlByName(form, "nudSplitC") is NumericUpDown nudC) snap["splitC"] = nudC.Value;
+            snap["surfaceType"] = ReadBoolCtrl(form, "radioSurfaceOpen") ? "open" : (ReadBoolCtrl(form, "radioSurfaceClose") ? "close" : null);
+            if (FindControlByName(form, "cbCurveHeight") is ComboBox cbH) snap["curveHeightIndex"] = cbH.SelectedIndex;
+            if (FindControlByName(form, "cbCurveCircle") is ComboBox cbC) snap["curveCircleIndex"] = cbC.SelectedIndex;
+            snap["jointedWeight"] = ReadBoolCtrl(form, "checkJointedWeight");
+            snap["textBoxHBone"] = ReadTextCtrl(form, "textBoxHBone");
+            snap["textBoxHBody"] = ReadTextCtrl(form, "textBoxHBody");
+            snap["textBoxHJoint"] = ReadTextCtrl(form, "textBoxHJoint");
+            snap["textBoxHSideJoint"] = ReadTextCtrl(form, "textBoxHSideJoint");
+
+            if (FindControlByName(form, "listEnableSideJoint") is CheckedListBox clb)
+            {
+                var rows = new List<int>();
+                for (int i = 0; i < clb.CheckedIndices.Count; i++)
+                    rows.Add(clb.CheckedIndices[i]);
+                snap["sideJointRows"] = rows;
+            }
+            if (FindControlByName(form, "tabControl1") is TabControl tc)
+                snap["activeTabIndex"] = tc.SelectedIndex;
+
+            return snap;
+        }
+
+        private static void RestoreSurfaceSettingsSnapshot(Form form, Dictionary<string, object> snap)
+        {
+            if (form == null || form.IsDisposed || snap == null) return;
+
+            if (snap.TryGetValue("mode", out object modeObj) && modeObj is string modeStr)
+            {
+                if (modeStr == "pmx" && FindControlByName(form, "radioPMXModel") is RadioButton rbPmx && rbPmx.Enabled && !rbPmx.Checked)
+                    rbPmx.Checked = true;
+                else if (modeStr == "pmd" && FindControlByName(form, "radioPMDModel") is RadioButton rbPmd && rbPmd.Enabled && !rbPmd.Checked)
+                    rbPmd.Checked = true;
+            }
+
+            if (snap.TryGetValue("surfaceType", out object stObj) && stObj is string stStr)
+            {
+                if (stStr == "open" && FindControlByName(form, "radioSurfaceOpen") is RadioButton rbOpen && rbOpen.Enabled && !rbOpen.Checked)
+                    rbOpen.Checked = true;
+                else if (stStr == "close" && FindControlByName(form, "radioSurfaceClose") is RadioButton rbClose && rbClose.Enabled && !rbClose.Checked)
+                    rbClose.Checked = true;
+            }
+
+            if (snap.TryGetValue("splitH", out object shObj) && shObj is decimal shDec && FindControlByName(form, "nudSplitH") is NumericUpDown nudH && nudH.Enabled)
+            {
+                decimal clamped = Math.Max(nudH.Minimum, Math.Min(nudH.Maximum, shDec));
+                if (nudH.Value != clamped) nudH.Value = clamped;
+            }
+            if (snap.TryGetValue("splitC", out object scObj) && scObj is decimal scDec && FindControlByName(form, "nudSplitC") is NumericUpDown nudC && nudC.Enabled)
+            {
+                decimal clamped = Math.Max(nudC.Minimum, Math.Min(nudC.Maximum, scDec));
+                if (nudC.Value != clamped) nudC.Value = clamped;
+            }
+
+            if (snap.TryGetValue("curveHeightIndex", out object chiObj) && chiObj is int chi && FindControlByName(form, "cbCurveHeight") is ComboBox cbH && cbH.Enabled && chi >= 0 && chi < cbH.Items.Count)
+            {
+                if (cbH.SelectedIndex != chi) cbH.SelectedIndex = chi;
+            }
+            if (snap.TryGetValue("curveCircleIndex", out object cciObj) && cciObj is int cci && FindControlByName(form, "cbCurveCircle") is ComboBox cbC && cbC.Enabled && cci >= 0 && cci < cbC.Items.Count)
+            {
+                if (cbC.SelectedIndex != cci) cbC.SelectedIndex = cci;
+            }
+            if (snap.TryGetValue("jointedWeight", out object jwObj) && jwObj is bool jw && FindControlByName(form, "checkJointedWeight") is CheckBox cbJw && cbJw.Enabled)
+            {
+                if (cbJw.Checked != jw) cbJw.Checked = jw;
+            }
+
+            string[] txtNames = { "textBoxHBone", "textBoxHBody", "textBoxHJoint", "textBoxHSideJoint" };
+            for (int i = 0; i < txtNames.Length; i++)
+            {
+                if (snap.TryGetValue(txtNames[i], out object tv) && tv is string ts && FindControlByName(form, txtNames[i]) is TextBox tb && tb.Enabled && !tb.ReadOnly)
+                {
+                    if (!string.Equals(tb.Text, ts, StringComparison.Ordinal)) tb.Text = ts;
+                }
+            }
+
+            if (snap.TryGetValue("sideJointRows", out object sjObj) && sjObj is List<int> sjRows && FindControlByName(form, "listEnableSideJoint") is CheckedListBox clb && clb.Enabled)
+            {
+                var set = new HashSet<int>(sjRows);
+                for (int i = 0; i < clb.Items.Count; i++)
+                {
+                    bool want = set.Contains(i);
+                    if (clb.GetItemChecked(i) != want) clb.SetItemChecked(i, want);
+                }
+            }
+
+            if (snap.TryGetValue("activeTabIndex", out object tabObj) && tabObj is int tabIdx && FindControlByName(form, "tabControl1") is TabControl tc && tabIdx >= 0 && tabIdx < tc.TabPages.Count)
+            {
+                if (tc.SelectedIndex != tabIdx) tc.SelectedIndex = tabIdx;
+            }
+
+            Application.DoEvents();
         }
 
         private static string MapSurfaceAction(string action)

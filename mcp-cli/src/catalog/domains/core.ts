@@ -268,6 +268,7 @@ export const coreDomains: DomainSpec[] = [
         retryMode: { type: "string", enum: ["pmx", "pmd"], description: "Switch retry tab model mode (radioRPmx / radioRPmd)" },
         getModel: { type: "boolean", default: false, description: "Click btnGetModel to refresh model data from PmxEditor" },
         readSelection: { type: "any", description: "Read selected vertices from PmxView (true / 'get_view' / 'show_view')" },
+        preserveSettings: { type: "boolean", default: true, description: "Preserve existing splitH/splitC/surfaceType/curve/prefix settings when re-reading selection via btnGetModel" },
         splitH: { type: "integer", description: "Vertical divisions (nudSplitH)" },
         splitC: { type: "integer", description: "Horizontal/circumferential divisions (nudSplitC)" },
         surfaceType: { type: "string", enum: ["open", "close"], description: "Open or closed surface (radioSurfaceOpen / radioSurfaceClose)" },
